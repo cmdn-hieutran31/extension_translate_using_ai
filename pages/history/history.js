@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
+    renderIcons();
+
     const historyCountEl = document.getElementById('historyCount');
     const loadingState = document.getElementById('loadingState');
     const emptyState = document.getElementById('emptyState');
@@ -12,6 +14,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const prevPageBtn = document.getElementById('prevPageBtn');
     const nextPageBtn = document.getElementById('nextPageBtn');
     const pageIndicator = document.getElementById('pageIndicator');
+    const toastEl = document.getElementById('toast');
+    const toastMessageEl = document.getElementById('toast-message');
 
     const PAGE_SIZE = 30;
 
@@ -20,6 +24,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentPage = 1;
     let searchDebounceTimer = null;
     let currentSourceFilter = 'all';
+    let toastTimer = null;
 
     loadHistory();
 
@@ -105,14 +110,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         groups.forEach(({ label, items }) => {
             const groupEl = document.createElement('div');
-            groupEl.className = 'history-group';
+            groupEl.className = 'lp-hist-group';
 
             const labelEl = document.createElement('div');
-            labelEl.className = 'history-group-label';
+            labelEl.className = 'lp-hist-group-label';
             labelEl.textContent = label;
 
             const entriesEl = document.createElement('div');
-            entriesEl.className = 'history-group-entries';
+            entriesEl.className = 'lp-hist-group-entries';
 
             items.forEach(entry => {
                 entriesEl.appendChild(buildEntryEl(entry));
@@ -129,11 +134,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function buildEntryEl(entry) {
         const el = document.createElement('div');
-        el.className = 'history-entry';
+        el.className = 'lp-hist-entry';
         el.dataset.id = entry.id;
 
         const isLong = (entry.originalText || '').length > 80 || (entry.translation || '').length > 80;
-        const sourceClass = getSourceClass(entry.source);
         const badgeClass = getBadgeClass(entry.source);
         const badgeLabel = getBadgeLabel(entry.source);
         const timeStr = formatTime(entry.translatedAt);
@@ -142,35 +146,36 @@ document.addEventListener('DOMContentLoaded', () => {
         const translationTrunc = truncate(entry.translation, 80);
 
         el.innerHTML = `
-            <div class="entry-source-dot ${sourceClass}"></div>
-            <div class="entry-body">
-                <div class="entry-original" data-full="${escapeHtml(entry.originalText || '')}" data-short="${escapeHtml(originalTrunc)}">${escapeHtml(originalTrunc)}</div>
-                <div class="entry-translation" data-full="→ ${escapeHtml(entry.translation || '')}" data-short="→ ${escapeHtml(translationTrunc)}">→ ${escapeHtml(translationTrunc)}</div>
-                <div class="entry-meta">
-                    <span class="entry-badge ${badgeClass}">${badgeLabel}</span>
-                    ${hostname ? `<span class="entry-url" title="${escapeHtml(entry.pageUrl)}">${escapeHtml(hostname)}</span>` : ''}
-                    <span class="entry-time">${timeStr}</span>
-                    ${isLong ? '<span class="entry-expand-hint">Click to expand</span>' : ''}
+            <div class="lp-hist-entry-body">
+                <div class="lp-hist-entry-original" data-full="${escapeHtml(entry.originalText || '')}" data-short="${escapeHtml(originalTrunc)}">${escapeHtml(originalTrunc)}</div>
+                <div class="lp-hist-entry-translation" data-full="→ ${escapeHtml(entry.translation || '')}" data-short="→ ${escapeHtml(translationTrunc)}">→ ${escapeHtml(translationTrunc)}</div>
+                <div class="lp-hist-entry-meta">
+                    <span class="lp-badge ${badgeClass}">${badgeLabel}</span>
+                    ${hostname ? `<span class="lp-hist-entry-url" title="${escapeHtml(entry.pageUrl)}"><span data-icon="globe" data-icon-size="12"></span>${escapeHtml(hostname)}</span>` : ''}
+                    <span class="lp-hist-entry-time">${timeStr}</span>
+                    ${isLong ? '<span class="lp-hist-entry-hint">Click to expand</span>' : ''}
                 </div>
             </div>
-            <button class="entry-delete" title="Delete">×</button>
+            <button class="lp-hist-entry-delete" type="button" title="Xoá"><span data-icon="trash" data-icon-size="15"></span></button>
         `;
+
+        renderIcons(el);
 
         if (isLong) {
             el.style.cursor = 'pointer';
             el.addEventListener('click', (e) => {
-                if (e.target.closest('.entry-delete')) return;
+                if (e.target.closest('.lp-hist-entry-delete')) return;
                 const expanded = el.classList.toggle('expanded');
-                const origEl = el.querySelector('.entry-original');
-                const transEl = el.querySelector('.entry-translation');
-                const hint = el.querySelector('.entry-expand-hint');
+                const origEl = el.querySelector('.lp-hist-entry-original');
+                const transEl = el.querySelector('.lp-hist-entry-translation');
+                const hint = el.querySelector('.lp-hist-entry-hint');
                 origEl.textContent = expanded ? origEl.dataset.full : origEl.dataset.short;
                 transEl.textContent = expanded ? transEl.dataset.full : transEl.dataset.short;
                 if (hint) hint.textContent = expanded ? 'Click to collapse' : 'Click to expand';
             });
         }
 
-        el.querySelector('.entry-delete').addEventListener('click', (e) => {
+        el.querySelector('.lp-hist-entry-delete').addEventListener('click', (e) => {
             e.stopPropagation();
             deleteEntry(entry.id, el);
         });
@@ -187,18 +192,20 @@ document.addEventListener('DOMContentLoaded', () => {
             el.style.transform = 'translateX(20px)';
             setTimeout(() => {
                 applyFilterAndRender();
+                showToast('Đã xoá khỏi lịch sử');
             }, 250);
         });
     }
 
     clearAllBtn.addEventListener('click', () => {
         if (allEntries.length === 0) return;
-        if (!confirm('Clear all translation history?')) return;
+        if (!confirm('Xoá toàn bộ lịch sử dịch?')) return;
         chrome.runtime.sendMessage({ action: 'clearHistory' }, (response) => {
             if (response && response.success) {
                 allEntries = [];
                 currentPage = 1;
                 applyFilterAndRender();
+                showToast('Đã xoá toàn bộ lịch sử');
             }
         });
     });
@@ -280,16 +287,17 @@ document.addEventListener('DOMContentLoaded', () => {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Đã export ${format.toUpperCase()}`);
     }
 
-    // Filter chips
+    // Filter chips (segmented pill)
     document.getElementById('filterChips').addEventListener('click', (e) => {
-        const chip = e.target.closest('.filter-chip');
+        const chip = e.target.closest('.lp-hist-filter-btn');
         if (!chip) return;
         const source = chip.dataset.source;
         if (source === currentSourceFilter) return;
         currentSourceFilter = source;
-        document.querySelectorAll('.filter-chip').forEach(c => c.classList.toggle('active', c === chip));
+        document.querySelectorAll('.lp-hist-filter-btn').forEach(c => c.classList.toggle('active', c === chip));
         currentPage = 1;
         applyFilterAndRender();
     });
@@ -323,6 +331,15 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (state === 'list') historyList.style.display = 'flex';
     }
 
+    function showToast(message, type = 'success') {
+        if (!toastEl) return;
+        toastMessageEl.textContent = message;
+        toastEl.classList.remove('success', 'error');
+        toastEl.classList.add(type, 'show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+    }
+
     // ===== Helpers =====
 
     function groupByDate(items) {
@@ -348,17 +365,10 @@ document.addEventListener('DOMContentLoaded', () => {
         return [...map.entries()].map(([label, items]) => ({ label, items }));
     }
 
-    function getSourceClass(source) {
-        if (source === 'google_dict') return 'dot-google';
-        if (source === 'mymemory') return 'dot-mymemory';
-        if (source === 'ai') return 'dot-ai';
-        return 'dot-unknown';
-    }
-
     function getBadgeClass(source) {
-        if (source === 'google_dict') return 'badge-google';
-        if (source === 'mymemory') return 'badge-mymemory';
-        if (source === 'ai') return 'badge-ai';
+        if (source === 'google_dict') return 'lp-badge-google';
+        if (source === 'mymemory') return 'lp-badge-mymemory';
+        if (source === 'ai') return 'lp-badge-ai';
         return '';
     }
 
@@ -399,29 +409,27 @@ document.addEventListener('DOMContentLoaded', () => {
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const themeIcon = document.getElementById('themeIcon');
 
-    function updateThemeUI(theme) {
-        if (theme === 'light') {
-            document.documentElement.setAttribute('data-theme', 'light');
-            themeIcon.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
+    function applyTheme(theme) {
+        if (theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', 'dark');
         } else {
             document.documentElement.removeAttribute('data-theme');
-            themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
         }
+        setIcon(themeIcon, theme === 'dark' ? 'sun' : 'moon', { size: 16 });
     }
 
     chrome.storage.local.get(['globalTheme'], (data) => {
-        const def = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        updateThemeUI(data.globalTheme || def);
+        applyTheme(data.globalTheme || 'light');
     });
 
     themeToggleBtn.addEventListener('click', () => {
-        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-        const newTheme = isLight ? 'dark' : 'light';
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const newTheme = isDark ? 'light' : 'dark';
         chrome.storage.local.set({ globalTheme: newTheme });
-        updateThemeUI(newTheme);
+        applyTheme(newTheme);
     });
 
     chrome.storage.onChanged.addListener((changes) => {
-        if (changes.globalTheme) updateThemeUI(changes.globalTheme.newValue);
+        if (changes.globalTheme) applyTheme(changes.globalTheme.newValue);
     });
 });
