@@ -1,146 +1,86 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>AI Translator</title>
+        <title>Lingo — AI Translator</title>
+        <link rel="stylesheet" href="../../shared/theme.css" />
         <link rel="stylesheet" href="popup.css" />
     </head>
     <body>
-        <div class="container">
-            <div class="header">
-                <h1>AI Translator</h1>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                    <div class="status" id="status"></div>
-                    <button class="icon-button" id="themeToggleBtn" title="Toggle Light/Dark Theme" style="padding: 6px; font-size: 16px;">
-                        <svg id="themeIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <div class="lp-app" id="lpApp">
+            <header class="lp-header">
+                <div class="lp-logo">
+                    <div class="lp-logo-mark">
+                        <span data-icon="languages" data-icon-size="18" data-icon-class="lp-logo-icon"></span>
+                    </div>
+                    <div class="lp-logo-text">
+                        <div class="lp-logo-title">Lingo</div>
+                        <div class="lp-logo-subtitle">AI Translator</div>
+                    </div>
+                </div>
+                <button class="lp-theme-toggle" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối">
+                    <span id="themeIcon" data-icon="moon" data-icon-size="16"></span>
+                </button>
+            </header>
+
+            <main class="lp-body" id="lpBody">
+                <!-- Banner thiếu API key -->
+                <div class="lp-banner" id="apiKeyBanner" style="display: none">
+                    <span class="lp-banner-icon" data-icon="alert-triangle" data-icon-size="18"></span>
+                    <div class="lp-banner-text">
+                        <div class="lp-banner-title">Chưa có API key</div>
+                        <div class="lp-banner-sub">Thêm key để bật dịch &amp; kiểm tra bằng AI.</div>
+                    </div>
+                    <button class="lp-banner-btn" id="openSettingsFromBanner" type="button">
+                        <span data-icon="key-round" data-icon-size="14"></span>
+                        Mở Settings
                     </button>
                 </div>
-            </div>
 
-            <div class="api-section">
-                <div class="input-group">
-                    <label for="apiKey">Gemini API Key:</label>
-                    <input
-                        type="password"
-                        id="apiKey"
-                        placeholder="Enter your API key"
-                    />
-                    <button id="saveKey" class="btn-small">Save</button>
-                </div>
-                <p class="help-text">
-                    Get your API key from
-                    <a href="https://aistudio.google.com/app/apikey" target="_blank"
-                        >Google AI Studio</a
-                    >
-                </p>
-            </div>
-
-            <!-- Image Upload Section -->
-            <div class="image-section">
-                <div class="section-header">
-                    <label>Translate from Image:</label>
-                    <span id="clearImageBtn" class="link-btn" style="display: none"
-                        >Clear Image</span
-                    >
-                </div>
-                <div id="imageUploadArea" class="image-upload-area">
-                    <div class="upload-placeholder">
-                        <svg
-                            width="48"
-                            height="48"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.5"
-                        >
-                            <rect
-                                x="3"
-                                y="3"
-                                width="18"
-                                height="18"
-                                rx="2"
-                                ry="2"
-                            ></rect>
-                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                            <polyline points="21 15 16 10 5 21"></polyline>
-                        </svg>
-                        <p>Paste image (Ctrl+V) or click to upload</p>
-                        <span class="upload-hint"
-                            >Supports JPG, PNG, WebP • Drag & drop also works</span
-                        >
-                    </div>
-                    <img
-                        id="uploadedImage"
-                        class="uploaded-image"
-                        style="display: none"
-                        alt="Uploaded image"
-                    />
-                    <input
-                        type="file"
-                        id="imageInput"
-                        accept="image/jpeg,image/png,image/webp,image/gif"
-                        style="display: none"
-                    />
-                </div>
-                <div
-                    id="extractedTextSection"
-                    class="extracted-text-section"
-                    style="display: none"
-                >
-                    <div class="section-header">
-                        <label>Extracted Text:</label>
-                        <span id="useExtractedBtn" class="link-btn"
-                            >Use This Text</span
-                        >
-                    </div>
-                    <div id="extractedText" class="result-text"></div>
-                </div>
-            </div>
-
-            <div class="translation-section">
-                <div class="source-section">
-                    <div class="section-header">
-                        <label>Source Text:</label>
-                        <div
-                            class="header-actions"
-                            style="display: flex; gap: 12px; align-items: center"
-                        >
-                            <span
-                                id="speakSourceBtn"
-                                class="action-icon"
-                                title="Listen to text"
-                                style="display: none"
-                            >
-                                <svg
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                >
-                                    <polygon
-                                        points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"
-                                    ></polygon>
-                                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                                </svg>
-                            </span>
-                            <span id="clearBtn" class="link-btn">Clear</span>
-                        </div>
-                    </div>
+                <!-- Source card -->
+                <div class="lp-card lp-source-card">
                     <textarea
                         id="sourceText"
-                        placeholder="Select text on a page, upload an image, or type here to translate..."
+                        class="lp-source-textarea"
+                        rows="5"
+                        placeholder="Dán hoặc gõ văn bản cần dịch…"
                     ></textarea>
+                    <div class="lp-source-toolbar">
+                        <span class="lp-char-count" id="charCount">Trống</span>
+                        <div class="lp-icon-actions">
+                            <button class="lp-icon-btn" id="speakSourceBtn" type="button" title="Nghe">
+                                <span data-icon="volume" data-icon-size="18"></span>
+                            </button>
+                            <button class="lp-icon-btn" id="clearBtn" type="button" title="Xóa">
+                                <span data-icon="trash" data-icon-size="18"></span>
+                            </button>
+                            <button class="lp-icon-btn" id="ocrToggleBtn" type="button" title="Ảnh / OCR">
+                                <span data-icon="image" data-icon-size="18"></span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="controls">
-                    <div class="language-selector">
-                        <label for="targetLang">Target Language:</label>
+                <!-- OCR inline panel (idle / loading / done — rendered by popup.js) -->
+                <div class="lp-ocr-panel lp-rise" id="ocrPanel" style="display: none"></div>
+
+                <!-- Tabs -->
+                <div class="lp-tabs" id="lpTabs" role="tablist">
+                    <button class="lp-tab active" data-tab="translate" type="button" role="tab">
+                        <span data-icon="languages" data-icon-size="16"></span>
+                        <span>Dịch</span>
+                    </button>
+                    <button class="lp-tab" data-tab="grammar" type="button" role="tab">
+                        <span data-icon="check" data-icon-size="16"></span>
+                        <span>Ngữ pháp</span>
+                    </button>
+                </div>
+
+                <!-- Tab: Dịch -->
+                <div class="lp-action-row" id="translateAction">
+                    <div class="lp-lang-select">
+                        <span data-icon="globe" data-icon-size="16"></span>
                         <select id="targetLang">
                             <option value="en">English</option>
                             <option value="vi">Vietnamese</option>
@@ -156,101 +96,58 @@
                             <option value="ar">Arabic</option>
                             <option value="hi">Hindi</option>
                         </select>
+                        <span class="lp-lang-chevron" data-icon="chevron-down" data-icon-size="15"></span>
                     </div>
-                    <div class="button-group">
-                        <button id="translateBtn" class="btn-primary">
-                            <span class="btn-text">Translate</span>
-                            <div class="spinner"></div>
-                        </button>
-                        <button id="grammarBtn" class="btn-secondary">
-                            <span class="btn-text">Check Grammar</span>
-                            <div class="spinner"></div>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="result-section">
-                    <div class="section-header">
-                        <label>Translation:</label>
-                        <div class="result-actions">
-                            <span
-                                id="speakResultBtn"
-                                class="action-icon"
-                                title="Listen to translation"
-                                style="display: none"
-                            >
-                                <svg
-                                    width="16"
-                                    height="16"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                >
-                                    <polygon
-                                        points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"
-                                    ></polygon>
-                                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                                </svg>
-                            </span>
-                            <span
-                                id="retranslateBtn"
-                                class="link-btn"
-                                style="display: none"
-                                >✨ Translate with AI</span
-                            >
-                            <span id="copyBtn" class="link-btn">Copy</span>
-                        </div>
-                    </div>
-                    <div id="translationResult" class="result-text">
-                        <span class="placeholder"
-                            >Translation will appear here...</span
-                        >
-                    </div>
-                    <div id="translationSource" class="translation-source"></div>
-                </div>
-
-                <div
-                    class="result-section"
-                    id="grammarSection"
-                    style="display: none"
-                >
-                    <div class="section-header">
-                        <label>Grammar Check:</label>
-                        <span id="copyGrammarBtn" class="link-btn"
-                            >Copy Corrected</span
-                        >
-                    </div>
-                    <div id="grammarResult" class="result-text">
-                        <span class="placeholder"
-                            >Grammar check results will appear here...</span
-                        >
-                    </div>
-                </div>
-            </div>
-
-            <div class="footer">
-                <div class="footer-nav">
-                    <button id="openSettingsBtn" class="footer-nav-btn" title="Settings">
-                        <span class="footer-nav-icon">⚙️</span>
-                        <span class="footer-nav-label">Settings</span>
-                    </button>
-                    <button id="openFlashcardsBtn" class="footer-nav-btn footer-nav-btn--amber" title="Flashcards">
-                        <span class="footer-nav-icon">⭐️</span>
-                        <span class="footer-nav-label">Flashcards</span>
-                    </button>
-                    <button id="openHistoryBtn" class="footer-nav-btn footer-nav-btn--blue" title="History">
-                        <span class="footer-nav-icon">🕐</span>
-                        <span class="footer-nav-label">History</span>
+                    <button class="lp-btn-primary" id="translateBtn" type="button">
+                        <span class="lp-btn-icon" data-icon="languages" data-icon-size="16"></span>
+                        <span class="lp-btn-label">Dịch</span>
                     </button>
                 </div>
-                <span id="activeModelBadge" class="model-badge" title="AI Model đang dùng — click để đổi" style="cursor:pointer">⚡ --</span>
-            </div>
+
+                <div class="lp-card lp-result-card lp-rise" id="translateResultCard" style="display: none"></div>
+
+                <!-- Tab: Ngữ pháp -->
+                <div class="lp-action-row" id="grammarAction" style="display: none">
+                    <button class="lp-btn-primary lp-btn-full" id="grammarBtn" type="button">
+                        <span class="lp-btn-icon" data-icon="check" data-icon-size="16"></span>
+                        <span class="lp-btn-label">Kiểm tra ngữ pháp</span>
+                    </button>
+                </div>
+
+                <div class="lp-card lp-result-card lp-rise" id="grammarResultCard" style="display: none"></div>
+            </main>
+
+            <footer class="lp-footer">
+                <nav class="lp-footer-nav">
+                    <button class="lp-footer-nav-btn" id="openSettingsBtn" type="button" title="Settings">
+                        <span data-icon="settings" data-icon-size="20"></span>
+                        <span class="lp-footer-nav-label">Settings</span>
+                    </button>
+                    <button class="lp-footer-nav-btn" id="openFlashcardsBtn" type="button" title="Flashcards">
+                        <span data-icon="layers" data-icon-size="20"></span>
+                        <span class="lp-footer-nav-label">Flashcards</span>
+                    </button>
+                    <button class="lp-footer-nav-btn" id="openHistoryBtn" type="button" title="History">
+                        <span data-icon="clock" data-icon-size="20"></span>
+                        <span class="lp-footer-nav-label">History</span>
+                    </button>
+                </nav>
+                <span class="lp-model-badge" id="activeModelBadge" title="AI Model đang dùng — click để đổi">
+                    <span data-icon="zap" data-icon-size="12" data-icon-fill="currentColor"></span>
+                    <span id="activeModelName">--</span>
+                </span>
+            </footer>
         </div>
 
+        <!-- Hidden file input used by the OCR panel -->
+        <input
+            type="file"
+            id="imageInput"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            style="display: none"
+        />
+
+        <script src="../../shared/icons.js"></script>
         <script src="popup.js"></script>
     </body>
 </html>

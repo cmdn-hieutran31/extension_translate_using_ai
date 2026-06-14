@@ -1,104 +1,78 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>AI Translator Settings</title>
+        <title>Lingo — Cài đặt</title>
+        <link rel="stylesheet" href="../../shared/theme.css" />
+        <link rel="stylesheet" href="../../shared/page.css" />
         <link rel="stylesheet" href="settings.css" />
     </head>
 
-    <body>
-        <div class="container">
-            <header
-                style="
-                    display: flex;
-                    justify-content: space-between;
-                    align-items: flex-start;
-                "
-            >
+    <body class="lp-page">
+        <header class="lp-page-header">
+            <div class="lp-page-logo">
+                <div class="lp-page-logo-mark">
+                    <span data-icon="languages" data-icon-size="18"></span>
+                </div>
                 <div>
-                    <div class="logo">
-                        <img
-                            src="../../assets/icons/icon48.png"
-                            alt="AI Translator"
-                            width="48"
-                            height="48"
-                        />
-                        <h1>AI Translator & Grammar Check</h1>
-                    </div>
-                    <p class="subtitle">
-                        Powerful AI-powered translation and grammar checking
-                    </p>
+                    <div class="lp-page-logo-title">Lingo</div>
+                    <div class="lp-page-logo-subtitle">Cài đặt</div>
                 </div>
-                <div style="display: flex; gap: 8px; align-items: center;">
-                <button
-                    class="icon-button"
-                    id="openFlashcardsBtn"
-                    title="Open Flashcards"
-                    style="padding: 10px; border-radius: 50%; font-size: 16px;"
-                >⭐️</button>
-                <button
-                    class="icon-button"
-                    id="openHistoryBtn"
-                    title="Open Translation History"
-                    style="padding: 10px; border-radius: 50%; font-size: 16px;"
-                >🕐</button>
-                <button
-                    class="icon-button"
-                    id="themeToggleBtn"
-                    title="Toggle Light/Dark Theme"
-                    style="padding: 10px; border-radius: 50%"
-                >
-                    <svg
-                        id="themeIcon"
-                        width="20"
-                        height="20"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                    >
-                        <path
-                            d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"
-                        ></path>
-                    </svg>
+            </div>
+            <div class="lp-page-header-actions">
+                <nav class="lp-page-nav">
+                    <button class="lp-page-nav-btn active" type="button" title="Settings">
+                        <span data-icon="settings" data-icon-size="16"></span>
+                        <span class="lp-page-nav-btn-label">Settings</span>
+                    </button>
+                    <button class="lp-page-nav-btn" id="openFlashcardsBtn" type="button" title="Flashcards">
+                        <span data-icon="layers" data-icon-size="16"></span>
+                        <span class="lp-page-nav-btn-label">Flashcards</span>
+                    </button>
+                    <button class="lp-page-nav-btn" id="openHistoryBtn" type="button" title="History">
+                        <span data-icon="clock" data-icon-size="16"></span>
+                        <span class="lp-page-nav-btn-label">History</span>
+                    </button>
+                </nav>
+                <button class="lp-page-theme-toggle" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối">
+                    <span id="themeIcon" data-icon="moon" data-icon-size="16"></span>
                 </button>
-                </div>
-            </header>
+            </div>
+        </header>
 
-            <main>
-                <!-- API Key Section -->
-                <section class="card">
-                    <div class="card-header">
-                        <h2>🔑 API Configuration</h2>
-                    </div>
-                    <div class="card-body">
-                        <div class="form-group">
-                            <label for="apiKey">Gemini API Key</label>
-                            <div class="input-group">
-                                <input
-                                    type="password"
-                                    id="apiKey"
-                                    placeholder="Enter your Gemini API key"
-                                />
-                                <button id="toggleApiKey" class="icon-button">
-                                    👁️
-                                </button>
-                            </div>
-                            <small class="help-text">
-                                Get your free API key from
-                                <a
-                                    href="https://aistudio.google.com/app/apikey"
-                                    target="_blank"
-                                    >Google AI Studio</a
-                                >
-                            </small>
+        <main class="lp-page-container">
+            <!-- API Configuration -->
+            <section class="lp-card">
+                <div class="lp-card-header">
+                    <span data-icon="key-round" data-icon-size="20"></span>
+                    <h2>Cấu hình API</h2>
+                </div>
+                <div class="lp-card-body">
+                    <div class="lp-form-group">
+                        <label for="apiKey">Gemini API Key</label>
+                        <div class="lp-input-group">
+                            <input
+                                type="password"
+                                id="apiKey"
+                                class="lp-input"
+                                placeholder="Nhập Gemini API key của bạn"
+                            />
+                            <button id="toggleApiKey" class="lp-icon-button" type="button" title="Hiện/Ẩn API key">
+                                <span data-icon="eye" data-icon-size="18"></span>
+                            </button>
                         </div>
-                        <div class="form-group">
-                            <label for="targetLang">Default Target Language</label>
-                            <select id="targetLang">
+                        <small class="lp-help-text">
+                            Lấy API key miễn phí tại
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>
+                        </small>
+                    </div>
+
+                    <div class="lp-form-group">
+                        <label for="targetLang">Ngôn ngữ đích mặc định</label>
+                        <div class="lp-select-wrap">
+                            <span class="lp-select-icon-left" data-icon="globe" data-icon-size="16"></span>
+                            <select id="targetLang" class="lp-select lp-select-with-icon">
                                 <option value="en">English</option>
                                 <option value="vi" selected>Vietnamese</option>
                                 <option value="es">Spanish</option>
@@ -113,203 +87,173 @@
                                 <option value="ar">Arabic</option>
                                 <option value="hi">Hindi</option>
                             </select>
+                            <span class="lp-select-icon-right" data-icon="chevron-down" data-icon-size="15"></span>
                         </div>
-                        <div class="form-group">
-                            <label for="geminiModel">Gemini Model</label>
-                            <select id="geminiModel">
+                    </div>
+
+                    <div class="lp-form-group">
+                        <label for="geminiModel">Model Gemini</label>
+                        <div class="lp-select-wrap">
+                            <select id="geminiModel" class="lp-select">
                                 <optgroup label="Gemini 3.1">
-                                    <option value="gemini-3.1-pro-preview">
-                                        Gemini 3.1 Pro (Preview)
-                                    </option>
-                                    <option
-                                        value="gemini-3.1-flash-lite-preview"
-                                        selected
-                                    >
-                                        Gemini 3.1 Flash Lite
-                                    </option>
+                                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Preview)</option>
+                                    <option value="gemini-3.1-flash-lite-preview" selected>Gemini 3.1 Flash Lite</option>
                                 </optgroup>
                                 <optgroup label="Gemini 2.5">
-                                    <option value="gemini-2.5-pro">
-                                        Gemini 2.5 Pro
-                                    </option>
-                                    <option value="gemini-2.5-flash">
-                                        Gemini 2.5 Flash
-                                    </option>
-                                    <option value="gemini-2.5-flash-lite">
-                                        Gemini 2.5 Flash Lite
-                                    </option>
+                                    <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+                                    <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
                                 </optgroup>
                             </select>
-                            <small class="help-text"
-                                >Flash is faster, Pro is more accurate.</small
-                            >
+                            <span class="lp-select-icon-right" data-icon="chevron-down" data-icon-size="15"></span>
                         </div>
-                        <button id="saveApiKey" class="btn btn-primary">
-                            💾 Save Settings
-                        </button>
+                        <small class="lp-help-text">Flash nhanh hơn, Pro chính xác hơn.</small>
                     </div>
-                </section>
 
-                <!-- Features Section -->
-                <section class="card">
-                    <div class="card-header">
-                        <h2>⚙️ Features</h2>
-                    </div>
-                    <div class="card-body">
-                        <div class="feature-item">
-                            <div class="feature-info">
-                                <h3>Grammar Check</h3>
-                                <p>
-                                    Auto-check grammar in textareas and input fields
-                                </p>
-                            </div>
-                            <label class="toggle">
-                                <input
-                                    type="checkbox"
-                                    id="grammarCheckEnabled"
-                                    checked
-                                />
-                                <span class="slider"></span>
-                            </label>
-                        </div>
-                        <div class="feature-item">
-                            <div class="feature-info">
-                                <h3>Inline Translation</h3>
-                                <p>Show translate icon when text is selected</p>
-                            </div>
-                            <label class="toggle">
-                                <input
-                                    type="checkbox"
-                                    id="inlineTranslationEnabled"
-                                    checked
-                                />
-                                <span class="slider"></span>
-                            </label>
-                        </div>
-                        <div class="feature-item">
-                            <div class="feature-info">
-                                <h3>Hover Translation</h3>
-                                <p>Hover over any sentence on the page to translate it</p>
-                            </div>
-                            <label class="toggle">
-                                <input
-                                    type="checkbox"
-                                    id="hoverTranslationEnabled"
-                                    checked
-                                />
-                                <span class="slider"></span>
-                            </label>
-                        </div>
-                    </div>
-                </section>
+                    <button id="saveApiKey" class="lp-btn-primary lp-btn-full" type="button">
+                        <span data-icon="save" data-icon-size="16"></span>
+                        <span>Lưu cài đặt</span>
+                    </button>
+                </div>
+            </section>
 
-                <!-- Usage Stats Section -->
-                <section class="card">
-                    <div class="card-header">
-                        <h2>📊 Usage Statistics</h2>
-                    </div>
-                    <div class="card-body">
-                        <div class="stats-grid">
-                            <div class="stat-item">
-                                <div class="stat-label">MyMemory API</div>
-                                <div class="stat-value" id="myMemoryUsage">
-                                    0 / 10,000
-                                </div>
-                                <div class="stat-sub">characters today</div>
-                                <div class="stat-progress">
-                                    <div
-                                        class="stat-progress-bar"
-                                        id="myMemoryProgressBar"
-                                    ></div>
-                                </div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="stat-label">Grammar Check</div>
-                                <div class="stat-value" id="grammarUsage">
-                                    0
-                                    <span
-                                        style="
-                                            font-size: 12px;
-                                            color: #6b7280;
-                                            font-weight: normal;
-                                        "
-                                        >(Limit: 20/min)</span
-                                    >
-                                </div>
-                                <div class="stat-sub">requests today</div>
-                            </div>
-                            <div class="stat-item">
-                                <div class="stat-label">AI Translation</div>
-                                <div class="stat-value" id="aiTranslateUsage">
-                                    0 / 20
-                                </div>
-                                <div class="stat-sub">requests today</div>
-                            </div>
+            <!-- Features -->
+            <section class="lp-card">
+                <div class="lp-card-header">
+                    <span data-icon="sliders" data-icon-size="20"></span>
+                    <h2>Tính năng</h2>
+                </div>
+                <div class="lp-card-body">
+                    <div class="lp-feature-item">
+                        <div class="lp-feature-info">
+                            <h3>Kiểm tra ngữ pháp</h3>
+                            <p>Tự động kiểm tra ngữ pháp trong textarea và ô nhập liệu</p>
                         </div>
-                        <div class="quota-info">
-                            <p>⏰ Quota resets daily at midnight</p>
-                            <p id="resetTime">Next reset: Calculating...</p>
-                        </div>
+                        <label class="lp-toggle">
+                            <input type="checkbox" id="grammarCheckEnabled" checked />
+                            <span class="lp-toggle-slider"></span>
+                        </label>
                     </div>
-                </section>
+                    <div class="lp-feature-item">
+                        <div class="lp-feature-info">
+                            <h3>Dịch nhanh khi chọn văn bản</h3>
+                            <p>Hiện icon dịch khi bôi đen văn bản trên trang</p>
+                        </div>
+                        <label class="lp-toggle">
+                            <input type="checkbox" id="inlineTranslationEnabled" checked />
+                            <span class="lp-toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="lp-feature-item">
+                        <div class="lp-feature-info">
+                            <h3>Dịch khi di chuột (Hover)</h3>
+                            <p>Di chuột vào câu bất kỳ trên trang để dịch nhanh</p>
+                        </div>
+                        <label class="lp-toggle">
+                            <input type="checkbox" id="hoverTranslationEnabled" checked />
+                            <span class="lp-toggle-slider"></span>
+                        </label>
+                    </div>
+                </div>
+            </section>
 
-                <!-- Keyboard Shortcuts Section -->
-                <section class="card">
-                    <div class="card-header">
-                        <h2>⌨️ Keyboard Shortcuts</h2>
-                    </div>
-                    <div class="card-body">
-                        <div class="os-tabs" id="osTabs" role="tablist">
-                            <button class="os-tab" data-os="mac" role="tab">macOS</button>
-                            <button class="os-tab" data-os="win" role="tab">Windows</button>
-                            <button class="os-tab" data-os="linux" role="tab">Linux</button>
+            <!-- Usage Statistics -->
+            <section class="lp-card">
+                <div class="lp-card-header">
+                    <span data-icon="bar-chart" data-icon-size="20"></span>
+                    <h2>Thống kê sử dụng</h2>
+                </div>
+                <div class="lp-card-body">
+                    <div class="lp-stats-grid">
+                        <div class="lp-stat-item">
+                            <div class="lp-stat-label">MyMemory API</div>
+                            <div class="lp-stat-value" id="myMemoryUsage">0 / 10,000</div>
+                            <div class="lp-stat-sub">ký tự hôm nay</div>
+                            <div class="lp-stat-progress">
+                                <div class="lp-stat-progress-bar" id="myMemoryProgressBar"></div>
+                            </div>
                         </div>
-                        <div class="shortcut-list" id="shortcutList">
-                            <!-- populated by JS based on selected OS -->
+                        <div class="lp-stat-item">
+                            <div class="lp-stat-label">Grammar Check</div>
+                            <div class="lp-stat-value" id="grammarUsage">
+                                0 <span class="lp-stat-limit">(Limit: 20/min)</span>
+                            </div>
+                            <div class="lp-stat-sub">lượt hôm nay</div>
+                        </div>
+                        <div class="lp-stat-item">
+                            <div class="lp-stat-label">AI Translation</div>
+                            <div class="lp-stat-value" id="aiTranslateUsage">0 / 20</div>
+                            <div class="lp-stat-sub">lượt hôm nay</div>
                         </div>
                     </div>
-                </section>
+                    <div class="lp-quota-info">
+                        <p>Quota reset vào lúc nửa đêm</p>
+                        <p id="resetTime">Đang tính...</p>
+                    </div>
+                </div>
+            </section>
 
-                <!-- About Section -->
-                <section class="card">
-                    <div class="card-header">
-                        <h2>ℹ️ About</h2>
+            <!-- Keyboard Shortcuts -->
+            <section class="lp-card">
+                <div class="lp-card-header">
+                    <span data-icon="keyboard" data-icon-size="20"></span>
+                    <h2>Phím tắt</h2>
+                </div>
+                <div class="lp-card-body">
+                    <div class="lp-tabs lp-os-tabs" id="osTabs" role="tablist">
+                        <button class="lp-tab os-tab" data-os="mac" role="tab">macOS</button>
+                        <button class="lp-tab os-tab" data-os="win" role="tab">Windows</button>
+                        <button class="lp-tab os-tab" data-os="linux" role="tab">Linux</button>
                     </div>
-                    <div class="card-body">
-                        <p><strong>Author:</strong> Hieu Tran H</p>
-                        <p><strong>Version:</strong> 1.1.0</p>
-                        <p>
-                            <strong>Description:</strong> AI-powered translation and
-                            grammar checking using Gemini API and LanguageTool
-                        </p>
-                        <p>
-                            <strong>Privacy:</strong> Your API key is stored locally
-                            in your browser. No data is sent to third parties.
-                        </p>
-                        <div class="links">
-                            <a
-                                href="https://ai.google.dev/gemini-api/docs"
-                                target="_blank"
-                                >Gemini API Docs</a
-                            >
-                            <a href="https://languagetool.org/" target="_blank"
-                                >LanguageTool</a
-                            >
-                            <a
-                                href="https://pub.dev/documentation/mymemory_translate/latest/"
-                                target="_blank"
-                                >MyMemory API</a
-                            >
-                        </div>
+                    <div class="lp-shortcut-list" id="shortcutList">
+                        <!-- populated by JS based on selected OS -->
                     </div>
-                </section>
-            </main>
+                </div>
+            </section>
 
-            <div id="toast" class="toast">
-                <span id="toast-message"></span>
-            </div>
+            <!-- About -->
+            <section class="lp-card">
+                <div class="lp-card-header">
+                    <span data-icon="info" data-icon-size="20"></span>
+                    <h2>Giới thiệu</h2>
+                </div>
+                <div class="lp-card-body">
+                    <p><strong>Tác giả:</strong> Hieu Tran H</p>
+                    <p><strong>Phiên bản:</strong> 1.1.0</p>
+                    <p>
+                        <strong>Mô tả:</strong> Dịch và kiểm tra ngữ pháp bằng AI sử dụng Gemini API và LanguageTool
+                    </p>
+                    <p>
+                        <strong>Quyền riêng tư:</strong> API key của bạn được lưu cục bộ trên trình duyệt. Không có
+                        dữ liệu nào được gửi cho bên thứ ba.
+                    </p>
+                    <div class="lp-links">
+                        <a class="lp-btn-ghost" href="https://ai.google.dev/gemini-api/docs" target="_blank">
+                            <span>Gemini API Docs</span>
+                            <span data-icon="external-link" data-icon-size="14"></span>
+                        </a>
+                        <a class="lp-btn-ghost" href="https://languagetool.org/" target="_blank">
+                            <span>LanguageTool</span>
+                            <span data-icon="external-link" data-icon-size="14"></span>
+                        </a>
+                        <a
+                            class="lp-btn-ghost"
+                            href="https://pub.dev/documentation/mymemory_translate/latest/"
+                            target="_blank"
+                        >
+                            <span>MyMemory API</span>
+                            <span data-icon="external-link" data-icon-size="14"></span>
+                        </a>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <div id="toast" class="lp-toast">
+            <span id="toast-message"></span>
         </div>
 
+        <script src="../../shared/icons.js"></script>
         <script src="settings.js"></script>
     </body>
 </html>

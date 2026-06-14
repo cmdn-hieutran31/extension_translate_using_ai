@@ -89,6 +89,39 @@
                     <div class="lp-study-choices" id="listenGrid"></div>
                 </div>
 
+                <!-- Reverse multiple choice (translation → word) -->
+                <div class="lp-study-panel" id="panelReverse" hidden>
+                    <div class="lp-study-prompt">Chọn từ đúng với nghĩa</div>
+                    <div class="lp-study-prompt-word" id="reversePrompt"></div>
+                    <div class="lp-study-choices" id="reverseGrid"></div>
+                </div>
+
+                <!-- Scramble (rearrange letters) -->
+                <div class="lp-study-panel" id="panelScramble" hidden>
+                    <div class="lp-study-prompt">Sắp xếp lại thành từ đúng</div>
+                    <div class="lp-study-scramble" id="scrambleTiles"></div>
+                    <div class="lp-study-fill-hint" id="scrambleHint"></div>
+                    <input type="text" class="lp-study-input" id="scrambleInput" placeholder="Từ đúng..." autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="lp-btn-primary lp-study-submit" id="scrambleSubmit">Kiểm tra (Enter)</button>
+                </div>
+
+                <!-- Dictation (listen, then type the word) -->
+                <div class="lp-study-panel" id="panelDictation" hidden>
+                    <div class="lp-study-prompt">Nghe và gõ lại từ</div>
+                    <button class="lp-study-speak-big" id="dictationPlay" title="Phát lại"><span data-icon="volume" data-icon-size="18"></span> Nghe lại</button>
+                    <input type="text" class="lp-study-input" id="dictationInput" placeholder="Gõ từ bạn nghe được..." autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="lp-btn-primary lp-study-submit" id="dictationSubmit">Kiểm tra (Enter)</button>
+                </div>
+
+                <!-- Match (pair words with translations) -->
+                <div class="lp-study-panel" id="panelMatch" hidden>
+                    <div class="lp-study-prompt">Ghép từ với nghĩa đúng</div>
+                    <div class="lp-study-match">
+                        <div class="lp-study-match-col" id="matchWords"></div>
+                        <div class="lp-study-match-col" id="matchTranslations"></div>
+                    </div>
+                </div>
+
                 <!-- Feedback -->
                 <div class="lp-study-feedback" id="feedback" hidden>
                     <div class="lp-study-feedback-icon" id="feedbackIcon"></div>

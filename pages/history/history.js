@@ -290,6 +290,147 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast(`Đã export ${format.toUpperCase()}`);
     }
 
+    // ===== Import (JSON / CSV) =====
+    const importBtn = document.getElementById('importBtn');
+    const emptyImportBtn = document.getElementById('emptyImportBtn');
+    const importFileInput = document.getElementById('importFileInput');
+
+    [importBtn, emptyImportBtn].forEach((btn) => {
+        if (btn) btn.addEventListener('click', () => importFileInput.click());
+    });
+
+    importFileInput.addEventListener('change', () => {
+        const file = importFileInput.files && importFileInput.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            let entries;
+            try {
+                let text = String(reader.result || '');
+                if (text.charCodeAt(0) === 0xfeff) text = text.slice(1); // strip BOM
+                const isJson = /\.json$/i.test(file.name) || /^\s*[\[{]/.test(text);
+                entries = isJson ? parseJsonHistory(text) : parseCsvHistory(text);
+            } catch (err) {
+                showToast(`File không hợp lệ: ${err.message}`, 'error');
+                importFileInput.value = '';
+                return;
+            }
+
+            if (!entries.length) {
+                showToast('Không tìm thấy mục hợp lệ trong file', 'error');
+                importFileInput.value = '';
+                return;
+            }
+
+            chrome.runtime.sendMessage({ action: 'importHistory', entries }, (response) => {
+                importFileInput.value = '';
+                if (!response || !response.success) {
+                    showToast(`Nhập thất bại: ${response ? response.error : 'lỗi không xác định'}`, 'error');
+                    return;
+                }
+                const { added, skipped } = response;
+                const msg =
+                    skipped > 0 ? `Đã nhập ${added} mục (bỏ qua ${skipped} trùng)` : `Đã nhập ${added} mục`;
+                showToast(msg, added > 0 ? 'success' : 'error');
+                if (added > 0) loadHistory();
+            });
+        };
+        reader.onerror = () => {
+            showToast('Không đọc được file', 'error');
+            importFileInput.value = '';
+        };
+        reader.readAsText(file);
+    });
+
+    function parseJsonHistory(text) {
+        const data = JSON.parse(text);
+        const arr = Array.isArray(data) ? data : Array.isArray(data.entries) ? data.entries : null;
+        if (!arr) throw new Error('JSON phải là một mảng các mục');
+        return arr.map(normalizeImportedEntry).filter(Boolean);
+    }
+
+    function parseCsvHistory(text) {
+        const rows = parseCsv(text);
+        if (rows.length < 2) return [];
+        const headers = rows[0].map((h) => h.trim());
+        const entries = [];
+        for (let i = 1; i < rows.length; i++) {
+            const row = rows[i];
+            if (row.length === 1 && row[0] === '') continue; // skip blank line
+            const obj = {};
+            headers.forEach((h, idx) => {
+                obj[h] = row[idx] != null ? row[idx] : '';
+            });
+            const norm = normalizeImportedEntry(obj);
+            if (norm) entries.push(norm);
+        }
+        return entries;
+    }
+
+    function normalizeImportedEntry(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const originalText = (raw.originalText ?? '').toString().trim();
+        const translation = (raw.translation ?? '').toString().trim();
+        if (!originalText && !translation) return null;
+        return {
+            originalText,
+            translation,
+            targetLang: (raw.targetLang ?? '').toString().trim() || 'vi',
+            source: (raw.source ?? '').toString().trim() || 'unknown',
+            pageUrl: (raw.pageUrl ?? '').toString().trim(),
+            translatedAt: (raw.translatedAt ?? '').toString().trim(),
+        };
+    }
+
+    // RFC-4180-ish CSV parser: handles quoted fields, escaped quotes ("") and
+    // newlines inside quotes.
+    function parseCsv(text) {
+        const rows = [];
+        let row = [];
+        let field = '';
+        let inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+            if (inQuotes) {
+                if (c === '"') {
+                    if (text[i + 1] === '"') {
+                        field += '"';
+                        i++;
+                    } else {
+                        inQuotes = false;
+                    }
+                } else {
+                    field += c;
+                }
+            } else if (c === '"') {
+                inQuotes = true;
+            } else if (c === ',') {
+                row.push(field);
+                field = '';
+            } else if (c === '\n') {
+                row.push(field);
+                rows.push(row);
+                row = [];
+                field = '';
+            } else if (c === '\r') {
+                if (text[i + 1] !== '\n') {
+                    row.push(field);
+                    rows.push(row);
+                    row = [];
+                    field = '';
+                }
+            } else {
+                field += c;
+            }
+        }
+        if (field !== '' || row.length > 0) {
+            row.push(field);
+            rows.push(row);
+        }
+        return rows;
+    }
+
     // Filter chips (segmented pill)
     document.getElementById('filterChips').addEventListener('click', (e) => {
         const chip = e.target.closest('.lp-hist-filter-btn');

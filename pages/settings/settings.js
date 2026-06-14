@@ -20,9 +20,15 @@ let apiKeyVisible = false;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
+  renderIcons();
   loadSettings();
   loadUsageStats();
   setupEventListeners();
+
+  // Load initial theme (light is default)
+  chrome.storage.local.get(['globalTheme'], (data) => {
+    applyTheme(data.globalTheme === 'dark' ? 'dark' : 'light');
+  });
 });
 
 // Load saved settings
@@ -100,10 +106,10 @@ async function loadUsageStats() {
         grammarLastDate: today,
       });
       // Show count / Unlimited (since limit is per minute)
-      grammarUsage.innerHTML = `0 <span style="font-size: 0.8em; color: #6b7280; font-weight: normal;">(Limit: 20/min)</span>`;
+      grammarUsage.innerHTML = `0 <span class="lp-stat-limit">(Limit: 20/min)</span>`;
     } else {
       const grammarCount = data.grammarCheckCount || 0;
-      grammarUsage.innerHTML = `${grammarCount} <span style="font-size: 0.8em; color: #6b7280; font-weight: normal;">(Limit: 20/min)</span>`;
+      grammarUsage.innerHTML = `${grammarCount} <span class="lp-stat-limit">(Limit: 20/min)</span>`;
     }
 
     // AI Translate usage
@@ -163,7 +169,7 @@ function setupEventListeners() {
   toggleApiKeyBtn.addEventListener('click', () => {
     apiKeyVisible = !apiKeyVisible;
     apiKeyInput.type = apiKeyVisible ? 'text' : 'password';
-    toggleApiKeyBtn.textContent = apiKeyVisible ? '🙈' : '👁️';
+    setIcon(toggleApiKeyBtn, apiKeyVisible ? 'eye-off' : 'eye', { size: 18 });
   });
 
   // Save API key
@@ -310,10 +316,10 @@ function showToast(message, type = 'info') {
   const toastMessage = document.getElementById('toast-message');
 
   toastMessage.textContent = message;
-  toast.className = 'toast show ' + type;
+  toast.className = 'lp-toast show ' + type;
 
   setTimeout(() => {
-    toast.className = 'toast';
+    toast.className = 'lp-toast';
   }, 3000);
 }
 
@@ -364,11 +370,11 @@ setInterval(() => {
   function render(os) {
     const shortcuts = buildShortcuts(os);
     list.innerHTML = shortcuts.map(s => `
-      <div class="shortcut-item">
+      <div class="lp-shortcut-item">
         <kbd${s.keys === 'Not set' ? ' class="kbd-unset"' : ''}>${s.keys}</kbd>
         <span>
           ${s.desc}
-          ${s.note ? `<small class="shortcut-note">${s.note}</small>` : ''}
+          ${s.note ? `<small class="lp-shortcut-note">${s.note}</small>` : ''}
         </span>
       </div>
     `).join('');
@@ -394,40 +400,29 @@ document.getElementById('openFlashcardsBtn')?.addEventListener('click', () => {
 const themeToggleBtn = document.getElementById('themeToggleBtn');
 const themeIcon = document.getElementById('themeIcon');
 
-function updateThemeUI(theme) {
-    if (theme === 'light') {
-        document.documentElement.setAttribute('data-theme', 'light');
-        if (themeIcon) {
-            themeIcon.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
-        }
+function applyTheme(theme) {
+    if (theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        setIcon(themeIcon, 'sun', { size: 16 });
     } else {
         document.documentElement.removeAttribute('data-theme');
-        if (themeIcon) {
-            themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-        }
+        setIcon(themeIcon, 'moon', { size: 16 });
     }
 }
-
-// Load initial theme
-chrome.storage.local.get(['globalTheme'], (data) => {
-    const defaultTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-    const theme = data.globalTheme || defaultTheme;
-    updateThemeUI(theme);
-});
 
 // Toggle button click
 if (themeToggleBtn) {
     themeToggleBtn.addEventListener('click', () => {
-        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-        const newTheme = isLight ? 'dark' : 'light';
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const newTheme = isDark ? 'light' : 'dark';
         chrome.storage.local.set({ globalTheme: newTheme });
-        updateThemeUI(newTheme); // Apply locally IMMEDIATELY
+        applyTheme(newTheme); // Apply locally IMMEDIATELY
     });
 }
 
 // Listen for global theme changes across tabs
 chrome.storage.onChanged.addListener((changes) => {
     if (changes.globalTheme) {
-        updateThemeUI(changes.globalTheme.newValue);
+        applyTheme(changes.globalTheme.newValue === 'dark' ? 'dark' : 'light');
     }
 });

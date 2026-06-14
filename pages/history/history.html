@@ -58,6 +58,10 @@
                             <span data-icon="x" data-icon-size="14"></span>
                         </button>
                     </div>
+                    <button class="lp-btn-ghost" id="importBtn" type="button" title="Nhập lịch sử từ file JSON hoặc CSV">
+                        <span data-icon="upload" data-icon-size="14"></span>
+                        <span>Import</span>
+                    </button>
                     <div class="lp-hist-export">
                         <button class="lp-btn-ghost" id="exportBtn" type="button" aria-haspopup="true" aria-expanded="false">
                             <span data-icon="download" data-icon-size="14"></span>
@@ -98,6 +102,10 @@
                 </div>
                 <h2>Chưa có lịch sử dịch</h2>
                 <p>Dịch văn bản trên bất kỳ trang web nào, lịch sử sẽ xuất hiện ở đây.</p>
+                <button class="lp-btn-ghost" id="emptyImportBtn" type="button">
+                    <span data-icon="upload" data-icon-size="14"></span>
+                    <span>Nhập từ file (JSON / CSV)</span>
+                </button>
             </div>
 
             <!-- No results state -->
@@ -127,6 +135,9 @@
         <div id="toast" class="lp-toast">
             <span id="toast-message"></span>
         </div>
+
+        <!-- Hidden file input for Import (JSON / CSV) -->
+        <input type="file" id="importFileInput" accept=".json,.csv,application/json,text/csv" hidden />
 
         <script src="../../shared/icons.js"></script>
         <script src="history.js"></script>

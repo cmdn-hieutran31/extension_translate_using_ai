@@ -9,14 +9,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const panels = {
         choice: document.getElementById('panelChoice'),
+        reverse: document.getElementById('panelReverse'),
         type: document.getElementById('panelType'),
         fill: document.getElementById('panelFill'),
         listen: document.getElementById('panelListen'),
+        scramble: document.getElementById('panelScramble'),
+        dictation: document.getElementById('panelDictation'),
+        match: document.getElementById('panelMatch'),
     };
 
     const choiceWord = document.getElementById('choiceWord');
     const choiceGrid = document.getElementById('choiceGrid');
     const choiceSpeak = document.getElementById('choiceSpeak');
+
+    const reversePrompt = document.getElementById('reversePrompt');
+    const reverseGrid = document.getElementById('reverseGrid');
 
     const typeWord = document.getElementById('typeWord');
     const typeInput = document.getElementById('typeInput');
@@ -30,6 +37,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const listenPlay = document.getElementById('listenPlay');
     const listenGrid = document.getElementById('listenGrid');
+
+    const scrambleTiles = document.getElementById('scrambleTiles');
+    const scrambleHint = document.getElementById('scrambleHint');
+    const scrambleInput = document.getElementById('scrambleInput');
+    const scrambleSubmit = document.getElementById('scrambleSubmit');
+
+    const dictationPlay = document.getElementById('dictationPlay');
+    const dictationInput = document.getElementById('dictationInput');
+    const dictationSubmit = document.getElementById('dictationSubmit');
+
+    const matchWords = document.getElementById('matchWords');
+    const matchTranslations = document.getElementById('matchTranslations');
 
     const feedback = document.getElementById('feedback');
     const feedbackIcon = document.getElementById('feedbackIcon');
@@ -50,10 +69,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const TYPE_LABELS = {
         choice: 'Trắc nghiệm',
+        reverse: 'Trắc nghiệm ngược',
         type: 'Gõ bản dịch',
         fill: 'Điền từ',
         listen: 'Nghe',
+        scramble: 'Xếp chữ',
+        dictation: 'Chính tả',
+        match: 'Ghép cặp',
     };
+
+    // Types whose expected answer is the source word (vs the translation).
+    const WORD_ANSWER_TYPES = new Set(['reverse', 'fill', 'listen', 'scramble', 'dictation']);
 
     let allCards = [];
     let queue = [];
@@ -66,6 +92,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentType = null;
     let answered = false;
     let busy = false;
+
+    // Match-exercise state (a single round reviews several cards at once).
+    let matchMode = false;
+    let matchCards = [];
+    let matchSelectedWordBtn = null;
+    let matchWrong = null;
+    let matchRemaining = 0;
 
     init();
 
@@ -94,10 +127,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function pickType(card) {
-        const options = ['choice', 'type', 'listen'];
+        const options = ['choice', 'reverse', 'type', 'listen', 'dictation'];
         const ex = (card.example || '').toLowerCase();
         const w = (card.word || '').toLowerCase();
-        if (w && ex.includes(w) && allCards.length >= 1) options.push('fill');
+        if (w && ex.includes(w)) options.push('fill');
+        if ((card.word || '').trim().length >= 2) options.push('scramble');
+        // Match consumes several cards at once — only when enough remain queued.
+        if (queue.length >= 2) options.push('match');
         return options[Math.floor(Math.random() * options.length)];
     }
 
@@ -110,6 +146,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentType = pickType(currentCard);
         answered = false;
         busy = false;
+        matchMode = false;
 
         feedback.hidden = true;
         feedback.classList.remove('correct', 'wrong');
@@ -118,10 +155,15 @@ document.addEventListener('DOMContentLoaded', () => {
         typeBadge.textContent = TYPE_LABELS[currentType];
 
         if (currentType === 'choice') renderChoice();
+        else if (currentType === 'reverse') renderReverse();
         else if (currentType === 'type') renderType();
         else if (currentType === 'fill') renderFill();
         else if (currentType === 'listen') renderListen();
+        else if (currentType === 'scramble') renderScramble();
+        else if (currentType === 'dictation') renderDictation();
+        else if (currentType === 'match') renderMatch();
 
+        // renderMatch may fall back to another type and update the badge itself.
         updateProgress();
         show('exercise');
     }
@@ -152,13 +194,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? `<span class="user-ans">${escapeHtml(entry.userAnswer)}</span>`
                 : '';
             const word = entry.card.word || '';
-            const correct = entry.correctAnswer || '';
-            const sep = entry.type === 'fill' ? ' (fill)' : ' → ';
+            const trans = entry.card.translation || '';
             row.innerHTML = `
                 <div class="lp-study-review-icon"><span data-icon="${entry.isCorrect ? 'check-circle' : 'x-circle'}" data-icon-size="18"></span></div>
                 <div class="lp-study-review-body">
-                    <div class="lp-study-review-word">${escapeHtml(word)}${entry.type === 'fill' ? '' : sep + escapeHtml(correct)}</div>
-                    <div class="lp-study-review-answer">${userPart}${entry.type === 'fill' ? `Đáp án: <b>${escapeHtml(correct)}</b>` : ''}</div>
+                    <div class="lp-study-review-word">${escapeHtml(word)} → ${escapeHtml(trans)}</div>
+                    <div class="lp-study-review-answer">${userPart}</div>
                 </div>
                 <div class="lp-study-review-type">${TYPE_LABELS[entry.type] || ''}</div>
             `;
@@ -215,6 +256,201 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => speak(currentCard.word), 200);
     }
 
+    // ---------- Reverse Multiple Choice (translation → word) ----------
+    function renderReverse() {
+        showPanel('reverse');
+        reversePrompt.textContent = currentCard.translation || '—';
+        const distractors = pickDistractors(currentCard, 'word', 3);
+        const options = shuffle([currentCard.word, ...distractors]);
+        renderChoiceButtons(reverseGrid, options, currentCard.word);
+    }
+
+    // ---------- Scramble (rearrange letters) ----------
+    function renderScramble() {
+        showPanel('scramble');
+        const word = currentCard.word || '';
+        scrambleTiles.innerHTML = '';
+        scrambleLetters(word).forEach((ch) => {
+            const tile = document.createElement('span');
+            tile.className = 'lp-study-tile';
+            tile.textContent = ch;
+            scrambleTiles.appendChild(tile);
+        });
+        scrambleHint.innerHTML = `Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`;
+        scrambleInput.value = '';
+        scrambleInput.disabled = false;
+        scrambleInput.classList.remove('correct', 'wrong');
+        scrambleSubmit.disabled = false;
+        setTimeout(() => scrambleInput.focus(), 50);
+    }
+
+    function scrambleLetters(word) {
+        const chars = word.split('');
+        if (chars.length < 2) return chars;
+        let out = chars;
+        for (let i = 0; i < 12 && out.join('') === word; i++) {
+            out = shuffle(chars);
+        }
+        return out;
+    }
+
+    // ---------- Dictation (listen, then type the word) ----------
+    function renderDictation() {
+        showPanel('dictation');
+        dictationInput.value = '';
+        dictationInput.disabled = false;
+        dictationInput.classList.remove('correct', 'wrong');
+        dictationSubmit.disabled = false;
+        setTimeout(() => {
+            dictationInput.focus();
+            speak(currentCard.word);
+        }, 150);
+    }
+
+    // ---------- Match (pair words with translations) ----------
+    function renderMatch() {
+        // currentCard is already shifted; gather up to 3 more distinct cards.
+        matchCards = [currentCard];
+        const usedWords = new Set([normalize(currentCard.word)]);
+        const usedTrans = new Set([normalize(currentCard.translation)]);
+        while (matchCards.length < 4 && queue.length > 0) {
+            const idx = queue.findIndex(
+                (c) =>
+                    c.word &&
+                    c.translation &&
+                    !usedWords.has(normalize(c.word)) &&
+                    !usedTrans.has(normalize(c.translation))
+            );
+            if (idx === -1) break;
+            const c = queue.splice(idx, 1)[0];
+            usedWords.add(normalize(c.word));
+            usedTrans.add(normalize(c.translation));
+            matchCards.push(c);
+        }
+
+        // Not enough distinct cards to make a meaningful round → fall back.
+        if (matchCards.length < 2) {
+            currentType = 'choice';
+            typeBadge.textContent = TYPE_LABELS.choice;
+            renderChoice();
+            return;
+        }
+
+        showPanel('match');
+        matchMode = true;
+        matchWrong = new Set();
+        matchRemaining = matchCards.length;
+        matchSelectedWordBtn = null;
+
+        const words = shuffle(matchCards.map((c) => ({ id: c.id, text: c.word })));
+        const trans = shuffle(matchCards.map((c) => ({ id: c.id, text: c.translation })));
+
+        matchWords.innerHTML = '';
+        matchTranslations.innerHTML = '';
+        words.forEach((w) => matchWords.appendChild(buildMatchBtn(w, 'word')));
+        trans.forEach((t) => matchTranslations.appendChild(buildMatchBtn(t, 'trans')));
+    }
+
+    function buildMatchBtn(item, side) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'lp-study-match-btn';
+        btn.dataset.id = item.id;
+        btn.dataset.side = side;
+        btn.textContent = item.text;
+        btn.addEventListener('click', () => onMatchClick(btn));
+        return btn;
+    }
+
+    function onMatchClick(btn) {
+        if (!matchMode || btn.disabled || btn.classList.contains('matched')) return;
+
+        if (btn.dataset.side === 'word') {
+            if (matchSelectedWordBtn) matchSelectedWordBtn.classList.remove('selected');
+            if (matchSelectedWordBtn === btn) {
+                matchSelectedWordBtn = null;
+                return;
+            }
+            matchSelectedWordBtn = btn;
+            btn.classList.add('selected');
+            return;
+        }
+
+        // Translation side — requires a selected word first.
+        if (!matchSelectedWordBtn) {
+            flashMatchWrong(btn);
+            return;
+        }
+
+        const wordBtn = matchSelectedWordBtn;
+        matchSelectedWordBtn = null;
+        wordBtn.classList.remove('selected');
+
+        if (wordBtn.dataset.id === btn.dataset.id) {
+            wordBtn.classList.add('matched');
+            btn.classList.add('matched');
+            wordBtn.disabled = true;
+            btn.disabled = true;
+            matchRemaining--;
+            if (matchRemaining <= 0) onMatchDone(false);
+        } else {
+            // Penalise only the word the user committed to placing.
+            matchWrong.add(wordBtn.dataset.id);
+            flashMatchWrong(btn);
+            flashMatchWrong(wordBtn);
+        }
+    }
+
+    function flashMatchWrong(btn) {
+        btn.classList.add('wrong');
+        setTimeout(() => btn.classList.remove('wrong'), 500);
+    }
+
+    function onMatchDone(skipped) {
+        matchMode = false;
+        answered = true;
+        skipBtn.hidden = true;
+
+        if (skipped) {
+            matchCards.forEach((c) => matchWrong.add(c.id));
+            // Reveal & lock everything.
+            [...matchWords.children, ...matchTranslations.children].forEach((b) => {
+                b.disabled = true;
+                if (!b.classList.contains('matched')) b.classList.add('wrong');
+            });
+        }
+
+        let correctCount = 0;
+        matchCards.forEach((card) => {
+            const ok = !matchWrong.has(card.id);
+            if (ok) {
+                mastered.add(card.id);
+                correctCount++;
+            } else {
+                everWrong.add(card.id);
+                mistakes++;
+            }
+            sessionLog.push({
+                card,
+                type: 'match',
+                userAnswer: '',
+                correctAnswer: card.translation || '',
+                isCorrect: ok,
+            });
+            commitReview(ok ? 4 : 0, card);
+        });
+
+        updateProgress();
+
+        const allOk = correctCount === matchCards.length;
+        feedback.classList.add(allOk ? 'correct' : 'wrong');
+        setIcon(feedbackIcon, allOk ? 'check-circle' : 'x-circle', { size: 38 });
+        feedbackTitle.textContent = allOk ? 'Tuyệt vời!' : 'Hoàn thành';
+        feedbackDetail.innerHTML = `Ghép đúng <b>${correctCount}/${matchCards.length}</b> cặp`;
+        feedback.hidden = false;
+        continueBtn.focus();
+    }
+
     function renderChoiceButtons(container, options, correctValue) {
         container.innerHTML = '';
         options.forEach((opt, idx) => {
@@ -243,20 +479,29 @@ document.addEventListener('DOMContentLoaded', () => {
         finalize(isCorrect, value);
     }
 
-    // Type & Fill submit handlers
+    // Text-input exercises (type / fill / scramble / dictation)
+    const TEXT_INPUTS = {
+        type: () => ({ input: typeInput, submit: typeSubmit, expected: currentCard.translation }),
+        fill: () => ({ input: fillInput, submit: fillSubmit, expected: currentCard.word }),
+        scramble: () => ({ input: scrambleInput, submit: scrambleSubmit, expected: currentCard.word }),
+        dictation: () => ({ input: dictationInput, submit: dictationSubmit, expected: currentCard.word }),
+    };
+
     typeSubmit.addEventListener('click', () => submitText('type'));
     fillSubmit.addEventListener('click', () => submitText('fill'));
+    scrambleSubmit.addEventListener('click', () => submitText('scramble'));
+    dictationSubmit.addEventListener('click', () => submitText('dictation'));
     typeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('type'); } });
     fillInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('fill'); } });
+    scrambleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('scramble'); } });
+    dictationInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('dictation'); } });
 
     function submitText(kind) {
         if (answered) return;
-        const input = kind === 'type' ? typeInput : fillInput;
-        const submit = kind === 'type' ? typeSubmit : fillSubmit;
+        const { input, submit, expected } = TEXT_INPUTS[kind]();
         const user = input.value.trim();
         if (!user) return;
         answered = true;
-        const expected = kind === 'type' ? currentCard.translation : currentCard.word;
         const isCorrect = fuzzyMatch(user, expected);
         input.classList.add(isCorrect ? 'correct' : 'wrong');
         input.disabled = true;
@@ -266,8 +511,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function finalize(isCorrect, userAnswer) {
         skipBtn.hidden = true;
-        const correctAnswer = currentType === 'fill' ? currentCard.word : currentCard.translation;
-        const extra = currentType === 'fill'
+        const correctAnswer = WORD_ANSWER_TYPES.has(currentType) ? currentCard.word : currentCard.translation;
+        const extra = WORD_ANSWER_TYPES.has(currentType)
             ? `<br>Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`
             : (currentCard.example ? `<br><i>"${escapeHtml(currentCard.example)}"</i>` : '');
         feedback.classList.add(isCorrect ? 'correct' : 'wrong');
@@ -300,26 +545,29 @@ document.addEventListener('DOMContentLoaded', () => {
         commitReview(isCorrect ? 4 : 0);
     }
 
-    function commitReview(quality) {
-        if (busy) return;
-        busy = true;
-        chrome.runtime.sendMessage(
-            { action: 'reviewCard', id: currentCard.id, quality },
-            () => { busy = false; }
-        );
+    function commitReview(quality, card = currentCard) {
+        chrome.runtime.sendMessage({ action: 'reviewCard', id: card.id, quality }, () => {});
         // If wrong, re-queue at end of session
-        if (quality < 3) queue.push(currentCard);
+        if (quality < 3) queue.push(card);
+    }
+
+    function gridFor(type) {
+        if (type === 'choice') return choiceGrid;
+        if (type === 'reverse') return reverseGrid;
+        if (type === 'listen') return listenGrid;
+        return null;
     }
 
     continueBtn.addEventListener('click', nextExercise);
     skipBtn.addEventListener('click', () => {
+        if (matchMode) { onMatchDone(true); return; }
         if (answered) return;
         answered = true;
         // Mark visually as wrong on whichever input is active
-        if (currentType === 'choice' || currentType === 'listen') {
-            const container = currentType === 'choice' ? choiceGrid : listenGrid;
+        const grid = gridFor(currentType);
+        if (grid) {
             const expected = currentType === 'choice' ? currentCard.translation : currentCard.word;
-            container.querySelectorAll('.lp-study-choice').forEach(b => {
+            grid.querySelectorAll('.lp-study-choice').forEach(b => {
                 if (b.dataset.value === expected) b.classList.add('correct');
                 b.disabled = true;
             });
@@ -329,6 +577,12 @@ document.addEventListener('DOMContentLoaded', () => {
         } else if (currentType === 'fill') {
             fillInput.disabled = true;
             fillSubmit.disabled = true;
+        } else if (currentType === 'scramble') {
+            scrambleInput.disabled = true;
+            scrambleSubmit.disabled = true;
+        } else if (currentType === 'dictation') {
+            dictationInput.disabled = true;
+            dictationSubmit.disabled = true;
         }
         finalize(false, '');
     });
@@ -340,10 +594,9 @@ document.addEventListener('DOMContentLoaded', () => {
             history.back();
             return;
         }
-        if (!answered && (currentType === 'choice' || currentType === 'listen')) {
+        if (!answered && gridFor(currentType)) {
             if (e.key >= '1' && e.key <= '4') {
-                const container = currentType === 'choice' ? choiceGrid : listenGrid;
-                const btn = container.querySelectorAll('.lp-study-choice')[Number(e.key) - 1];
+                const btn = gridFor(currentType).querySelectorAll('.lp-study-choice')[Number(e.key) - 1];
                 if (btn) btn.click();
             }
         }
@@ -368,6 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
     choiceSpeak.addEventListener('click', (e) => { e.stopPropagation(); speak(currentCard?.word); });
     typeSpeak.addEventListener('click', (e) => { e.stopPropagation(); speak(currentCard?.word); });
     listenPlay.addEventListener('click', () => speak(currentCard?.word));
+    dictationPlay.addEventListener('click', () => speak(currentCard?.word));
 
     // Helpers
     function pickDistractors(card, field, count) {

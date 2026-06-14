@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
+    renderIcons();
+
     const cardCountBadge = document.getElementById('cardCount');
     const loadingState = document.getElementById('loadingState');
     const emptyState = document.getElementById('emptyState');
@@ -137,21 +139,20 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!dictionary || dictionary.length === 0) return '';
         let html = '';
         dictionary.forEach((group) => {
-            html += `<div class="dict-group">
-                <div class="dict-type-badge">${escapeHtml(group.type)}</div>
-                <div class="dict-meanings">`;
+            html += `<div class="lp-dict-group">
+                <div class="lp-dict-type">${escapeHtml(group.type)}</div>`;
             group.meanings.forEach((item) => {
                 const related =
                     item.related && item.related.length > 0
-                        ? `<span class="dict-related">${escapeHtml(item.related.slice(0, 3).join(', '))}</span>`
+                        ? `<span class="lp-dict-related">${escapeHtml(item.related.slice(0, 3).join(', '))}</span>`
                         : '';
-                html += `<div class="dict-item">
-                    <span class="dict-word">${escapeHtml(item.word)}</span>${related}
+                html += `<div class="lp-dict-item">
+                    <span class="lp-dict-badge">${escapeHtml(item.word)}</span>${related}
                 </div>`;
             });
-            html += `</div></div>`;
+            html += `</div>`;
         });
-        return html;
+        return `<div class="lp-dict">${html}</div>`;
     }
 
     function renderCards(cardsToRender) {
@@ -160,16 +161,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         cardsToRender.forEach((card) => {
             const wrapper = document.createElement('div');
-            wrapper.className = 'card-wrapper';
+            wrapper.className = 'lp-fc-card-wrap';
 
             // Format context string
             let contextHtml = '';
             if (card.context) {
                 try {
                     const host = new URL(card.context).hostname;
-                    contextHtml = `<div class="context-text" title="Source: ${escapeHtml(card.context)}">🔗 ${escapeHtml(host)}</div>`;
+                    contextHtml = `<div class="lp-fc-context" title="Source: ${escapeHtml(card.context)}"><span data-icon="globe" data-icon-size="12"></span>${escapeHtml(host)}</div>`;
                 } catch (e) {
-                    contextHtml = `<div class="context-text">📝 ${escapeHtml(card.context)}</div>`;
+                    contextHtml = `<div class="lp-fc-context">${escapeHtml(card.context)}</div>`;
                 }
             }
 
@@ -183,16 +184,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 : escapedExample;
 
             exampleHtml = `
-                <div class="example-container">
-                    <div class="example-view">
-                        <div class="example-text">${highlighted ? `"${highlighted}"` : '<span class="no-example">No example provided</span>'}</div>
-                        <button class="btn-edit-example" title="Edit example">📝</button>
+                <div class="lp-fc-example">
+                    <div class="lp-fc-example-view">
+                        <div class="lp-fc-example-text">${highlighted ? `"${highlighted}"` : '<span class="lp-fc-no-example">No example provided</span>'}</div>
+                        <button class="lp-fc-edit-btn" title="Edit example" data-icon="edit-3" data-icon-size="14"></button>
                     </div>
-                    <div class="example-edit" style="display: none;">
-                        <textarea class="edit-example-input" placeholder="Enter your example here...">${escapeHtml(exampleText)}</textarea>
-                        <div class="edit-actions">
-                            <button class="btn-save-example">Save</button>
-                            <button class="btn-cancel-example">Cancel</button>
+                    <div class="lp-fc-example-edit" style="display: none;">
+                        <textarea class="lp-input lp-fc-example-input" placeholder="Enter your example here...">${escapeHtml(exampleText)}</textarea>
+                        <div class="lp-fc-edit-actions">
+                            <button class="lp-btn-primary lp-fc-edit-save">Save</button>
+                            <button class="lp-btn-ghost">Cancel</button>
                         </div>
                     </div>
                 </div>`;
@@ -202,51 +203,53 @@ document.addEventListener('DOMContentLoaded', () => {
             const dictContent = buildDictionaryHtml(card.dictionary);
             const dictDrawerHtml = hasDictionary
                 ? `
-                <div class="dict-drawer" data-open="false">
-                    <div class="dict-handle" title="Click to view dictionary">
-                        <span class="dict-handle-icon">▲</span>
-                        <span class="dict-handle-text">Dictionary</span>
+                <div class="lp-fc-dict-drawer" data-open="false">
+                    <div class="lp-fc-dict-handle" title="Click to view dictionary">
+                        <span class="lp-fc-dict-chevron" data-icon="chevron-down" data-icon-size="14"></span>
+                        <span class="lp-fc-dict-label">Dictionary</span>
                     </div>
-                    <div class="dict-panel">
-                        <div class="dict-panel-inner">${dictContent}</div>
+                    <div class="lp-fc-dict-panel">
+                        <div class="lp-fc-dict-panel-inner">${dictContent}</div>
                     </div>
                 </div>`
                 : '';
 
             wrapper.innerHTML = `
-                <div class="flashcard">
-                    <div class="flashcard-inner">
+                <div class="lp-fc-card">
+                    <div class="lp-fc-card-inner">
                         <!-- Front Side (Word) -->
-                        <div class="flashcard-front">
-                            <div class="card-actions action-right">
-                                <button class="btn-icon speak" title="Listen" data-speak="${escapeHtml(card.word)}">🔊</button>
+                        <div class="lp-fc-front">
+                            <div class="lp-fc-actions is-right">
+                                <button class="lp-fc-action speak" title="Listen" data-speak="${escapeHtml(card.word)}" data-icon="volume" data-icon-size="15"></button>
                             </div>
-                            <div class="word-text">${escapeHtml(card.word)}</div>
+                            <div class="lp-fc-word">${escapeHtml(card.word)}</div>
                             ${exampleHtml}
                             ${contextHtml}
-                            <div class="flip-hint">Click to flip ⤵</div>
+                            <div class="lp-fc-flip-hint">Click to flip ⤵</div>
                         </div>
 
                         <!-- Back Side (Translation) -->
-                        <div class="flashcard-back">
-                            <div class="card-actions action-left">
-                                <button class="btn-icon delete" title="Delete Card" data-id="${escapeHtml(card.id)}">🗑</button>
+                        <div class="lp-fc-back">
+                            <div class="lp-fc-actions is-left">
+                                <button class="lp-fc-action is-danger delete" title="Delete Card" data-id="${escapeHtml(card.id)}" data-icon="trash" data-icon-size="15"></button>
                             </div>
-                            <div class="trans-text">${escapeHtml(card.translation)}</div>
-                            <div class="flip-hint">Click to flip ⤴</div>
+                            <div class="lp-fc-translation">${escapeHtml(card.translation)}</div>
+                            <div class="lp-fc-flip-hint">Click to flip ⤴</div>
                         </div>
                     </div>
                 </div>
                 ${dictDrawerHtml}
             `;
 
-            const cardEl = wrapper.querySelector('.flashcard');
+            renderIcons(wrapper);
+
+            const cardEl = wrapper.querySelector('.lp-fc-card');
 
             // Flip Logic
             cardEl.addEventListener('click', (e) => {
                 // Don't flip if clicking on a button or inside the edit container
-                if (e.target.closest('button') || e.target.closest('.example-edit')) return;
-                cardEl.classList.toggle('flipped');
+                if (e.target.closest('button') || e.target.closest('.lp-fc-example-edit')) return;
+                cardEl.classList.toggle('is-flipped');
             });
 
             // Speak Logic
@@ -268,14 +271,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             // Edit Example Logic
-            const exampleContainer = wrapper.querySelector('.example-container');
-            const editBtn = wrapper.querySelector('.btn-edit-example');
-            const saveBtn = wrapper.querySelector('.btn-save-example');
-            const cancelBtn = wrapper.querySelector('.btn-cancel-example');
-            const viewDiv = wrapper.querySelector('.example-view');
-            const editDiv = wrapper.querySelector('.example-edit');
-            const textarea = wrapper.querySelector('.edit-example-input');
-            const exampleDisplay = wrapper.querySelector('.example-text');
+            const editBtn = wrapper.querySelector('.lp-fc-edit-btn');
+            const saveBtn = wrapper.querySelector('.lp-fc-edit-save');
+            const cancelBtn = wrapper.querySelector('.lp-fc-edit-actions .lp-btn-ghost');
+            const viewDiv = wrapper.querySelector('.lp-fc-example-view');
+            const editDiv = wrapper.querySelector('.lp-fc-example-edit');
+            const textarea = wrapper.querySelector('.lp-fc-example-input');
+            const exampleDisplay = wrapper.querySelector('.lp-fc-example-text');
 
             if (editBtn) {
                 editBtn.addEventListener('click', (e) => {
@@ -311,7 +313,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             const escapedCardWord = escapeHtml(card.word);
                             const regex = new RegExp(`(${escapeRegex(escapedCardWord)})`, 'gi');
                             const newHighlighted = escapedNewExample.replace(regex, '<strong>$1</strong>');
-                            exampleDisplay.innerHTML = escapedNewExample ? `"${newHighlighted}"` : '<span class="no-example">No example provided</span>';
+                            exampleDisplay.innerHTML = escapedNewExample ? `"${newHighlighted}"` : '<span class="lp-fc-no-example">No example provided</span>';
                             
                             viewDiv.style.display = 'flex';
                             editDiv.style.display = 'none';
@@ -324,16 +326,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Dictionary Drawer Toggle Logic
             if (hasDictionary) {
-                const drawer = wrapper.querySelector('.dict-drawer');
-                const handle = wrapper.querySelector('.dict-handle');
-                const handleIcon = wrapper.querySelector('.dict-handle-icon');
+                const drawer = wrapper.querySelector('.lp-fc-dict-drawer');
+                const handle = wrapper.querySelector('.lp-fc-dict-handle');
 
                 // Click on handle to open/close
                 handle.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const isOpen = drawer.dataset.open === 'true';
                     drawer.dataset.open = !isOpen;
-                    handleIcon.textContent = isOpen ? '▲' : '▼';
                 });
 
                 // Swipe up gesture on card to open drawer
@@ -352,11 +352,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (deltaY > 40) {
                             // Swipe up 40px
                             drawer.dataset.open = 'true';
-                            handleIcon.textContent = '▼';
                         } else if (deltaY < -40) {
                             // Swipe down
                             drawer.dataset.open = 'false';
-                            handleIcon.textContent = '▲';
                         }
                     },
                     { passive: true }
@@ -469,41 +467,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const themeIcon = document.getElementById('themeIcon');
 
-    function updateThemeUI(theme) {
-        if (theme === 'light') {
-            document.documentElement.setAttribute('data-theme', 'light');
-            if (themeIcon) {
-                themeIcon.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
-            }
+    function applyTheme(theme) {
+        if (theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', 'dark');
+            setIcon(themeIcon, 'sun', { size: 16 });
         } else {
             document.documentElement.removeAttribute('data-theme');
-            if (themeIcon) {
-                themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-            }
+            setIcon(themeIcon, 'moon', { size: 16 });
         }
     }
 
-    // Load initial theme
+    // Load initial theme (light is default)
     chrome.storage.local.get(['globalTheme'], (data) => {
-        const defaultTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        const theme = data.globalTheme || defaultTheme;
-        updateThemeUI(theme);
+        applyTheme(data.globalTheme === 'dark' ? 'dark' : 'light');
     });
 
     // Toggle button click
     if (themeToggleBtn) {
         themeToggleBtn.addEventListener('click', () => {
-            const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-            const newTheme = isLight ? 'dark' : 'light';
+            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+            const newTheme = isDark ? 'light' : 'dark';
             chrome.storage.local.set({ globalTheme: newTheme });
-            updateThemeUI(newTheme); // Apply locally IMMEDIATELY
+            applyTheme(newTheme); // Apply locally IMMEDIATELY
         });
     }
 
     // Listen for global theme changes across tabs
     chrome.storage.onChanged.addListener((changes) => {
         if (changes.globalTheme) {
-            updateThemeUI(changes.globalTheme.newValue);
+            applyTheme(changes.globalTheme.newValue === 'dark' ? 'dark' : 'light');
         }
     });
 

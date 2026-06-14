@@ -46,7 +46,10 @@ async function translateTextWithGemini(text, targetLang, apiKey) {
 
     const targetLanguage = languageNames[targetLang] || 'Vietnamese';
 
-    const prompt = `You are a professional translator. Translate the following text into ${targetLanguage}. Only provide the translation, no explanations or additional text.
+    const prompt = `You are a professional translator. Translate the following text into ${targetLanguage} and detect the language of the source text.
+
+Respond with ONLY a valid JSON object (no markdown, no code fences, no explanations) in this exact format:
+{"translation": "<the translated text>", "detectedLanguage": "<source language name in English, e.g. English>"}
 
 Text to translate:
 ${text}`;
@@ -95,9 +98,30 @@ ${text}`;
             throw new Error('Invalid response from API');
         }
 
+        const rawText = data.candidates[0].content.parts[0].text.trim();
+
+        let translation = rawText;
+        let detectedLanguage = null;
+
+        try {
+            const jsonText = rawText
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/, '')
+                .trim();
+            const parsed = JSON.parse(jsonText);
+            if (typeof parsed.translation === 'string') {
+                translation = parsed.translation;
+                detectedLanguage =
+                    typeof parsed.detectedLanguage === 'string' ? parsed.detectedLanguage : null;
+            }
+        } catch (parseError) {
+            // Fall back to using the raw text as the translation.
+        }
+
         return {
             success: true,
-            data: data.candidates[0].content.parts[0].text.trim(),
+            data: translation,
+            detectedLanguage,
         };
     } catch (error) {
         return { success: false, error: error.message };
@@ -868,6 +892,69 @@ async function clearHistory() {
     });
 }
 
+// Bulk-insert imported history entries, preserving their original
+// translatedAt and skipping duplicates (same original+translation+time).
+async function importHistoryEntries(entries) {
+    const db = await openDatabase();
+
+    const existing = await new Promise((resolve, reject) => {
+        const tx = db.transaction([HISTORY_STORE], 'readonly');
+        const req = tx.objectStore(HISTORY_STORE).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = (e) => reject('Error reading history: ' + e.target.error);
+    });
+
+    const dedupeKey = (e) =>
+        `${(e.originalText || '').trim()}||${(e.translation || '').trim()}||${e.translatedAt || ''}`;
+    const seen = new Set(existing.map(dedupeKey));
+
+    let added = 0;
+    let skipped = 0;
+
+    await new Promise((resolve, reject) => {
+        const tx = db.transaction([HISTORY_STORE], 'readwrite');
+        const store = tx.objectStore(HISTORY_STORE);
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject('Error importing history: ' + e.target.error);
+
+        for (const entry of entries) {
+            const originalText = (entry.originalText || '').toString();
+            const translation = (entry.translation || '').toString();
+            if (!originalText && !translation) {
+                skipped++;
+                continue;
+            }
+
+            let translatedAt = entry.translatedAt;
+            if (!translatedAt || isNaN(new Date(translatedAt).getTime())) {
+                translatedAt = new Date().toISOString();
+            }
+
+            const record = {
+                id: crypto.randomUUID(),
+                originalText,
+                translation,
+                targetLang: entry.targetLang || 'vi',
+                source: entry.source || 'unknown',
+                pageUrl: entry.pageUrl || '',
+                translatedAt,
+            };
+
+            const key = dedupeKey(record);
+            if (seen.has(key)) {
+                skipped++;
+                continue;
+            }
+            seen.add(key);
+            store.add(record);
+            added++;
+        }
+    });
+
+    trimHistory(db);
+    return { added, skipped };
+}
+
 // Handle messages from content scripts and popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'translateSelection') {
@@ -985,6 +1072,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             try {
                 await clearHistory();
                 sendResponse({ success: true });
+            } catch (error) {
+                sendResponse({ success: false, error: error.toString() });
+            }
+        })();
+        return true;
+    } else if (request.action === 'importHistory') {
+        (async () => {
+            try {
+                const entries = Array.isArray(request.entries) ? request.entries : [];
+                const result = await importHistoryEntries(entries);
+                sendResponse({ success: true, ...result });
             } catch (error) {
                 sendResponse({ success: false, error: error.toString() });
             }
