@@ -240,6 +240,29 @@ body {
     box-shadow: none;
 }
 
+/* ===== Secondary button ===== */
+.lp-btn-secondary {
+    background: transparent;
+    color: var(--color-text-secondary);
+    border: 1px solid var(--color-border);
+    padding: 12px 28px;
+    border-radius: var(--radius-input);
+    font-family: var(--font-family);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-top: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.lp-btn-secondary:hover {
+    background: var(--color-surface-hover, rgba(127, 127, 127, 0.1));
+    color: var(--color-text-primary);
+}
+
 /* ===== Exercise stage ===== */
 .lp-study-stage {
     width: 100%;

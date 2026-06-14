@@ -92,6 +92,21 @@
                     </div>
 
                     <div class="lp-form-group">
+                        <label for="translationEngine">Engine dịch chính</label>
+                        <div class="lp-select-wrap">
+                            <span class="lp-select-icon-left" data-icon="languages" data-icon-size="16"></span>
+                            <select id="translationEngine" class="lp-select lp-select-with-icon">
+                                <option value="auto" selected>Tự động (thông minh)</option>
+                                <option value="ai">Gemini AI</option>
+                                <option value="google">Google Translate</option>
+                                <option value="mymemory">MyMemory</option>
+                            </select>
+                            <span class="lp-select-icon-right" data-icon="chevron-down" data-icon-size="15"></span>
+                        </div>
+                        <small class="lp-help-text">Tự động: ưu tiên nguồn nhanh, dùng AI khi cần. Nếu engine chọn lỗi sẽ tự chuyển nguồn khác.</small>
+                    </div>
+
+                    <div class="lp-form-group">
                         <label for="geminiModel">Model Gemini</label>
                         <div class="lp-select-wrap">
                             <select id="geminiModel" class="lp-select">
@@ -151,6 +166,16 @@
                         </div>
                         <label class="lp-toggle">
                             <input type="checkbox" id="hoverTranslationEnabled" checked />
+                            <span class="lp-toggle-slider"></span>
+                        </label>
+                    </div>
+                    <div class="lp-feature-item">
+                        <div class="lp-feature-info">
+                            <h3>Nhắc ôn từ vựng</h3>
+                            <p>Thông báo khi có thẻ đến hạn ôn (lịch 1 · 7 · 14 · 30 ngày)</p>
+                        </div>
+                        <label class="lp-toggle">
+                            <input type="checkbox" id="studyReminderEnabled" checked />
                             <span class="lp-toggle-slider"></span>
                         </label>
                     </div>

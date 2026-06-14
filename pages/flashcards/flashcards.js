@@ -20,6 +20,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let filteredCards = [];
     let currentPage = 1;
     let searchDebounceTimer = null;
+    let currentDueCount = 0;
 
     // Cross-nav buttons
     document.getElementById('openHistoryBtn')?.addEventListener('click', () => {
@@ -29,7 +30,11 @@ document.addEventListener('DOMContentLoaded', () => {
         chrome.tabs.create({ url: chrome.runtime.getURL('pages/settings/settings.html') });
     });
     document.getElementById('studyModeBtn')?.addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/flashcards/study.html') });
+        // No card due → study every card (proactive review); otherwise study due cards.
+        const url = currentDueCount > 0
+            ? 'pages/flashcards/study.html'
+            : 'pages/flashcards/study.html?mode=all';
+        chrome.tabs.create({ url: chrome.runtime.getURL(url) });
     });
 
     // Load cards from DB
@@ -57,12 +62,24 @@ document.addEventListener('DOMContentLoaded', () => {
         const dueBadge = document.getElementById('dueBadge');
         if (!studyBtn || !dueBadge) return;
         const nowIso = new Date().toISOString();
-        const dueCount = allCards.filter(c => (c.nextReviewAt || c.createdAt) <= nowIso).length;
-        if (dueCount > 0) {
-            studyBtn.style.display = 'inline-flex';
-            dueBadge.textContent = dueCount;
-        } else {
+        currentDueCount = allCards.filter(c => (c.nextReviewAt || c.createdAt) <= nowIso).length;
+
+        // Hide the button only when there are no cards at all to study.
+        if (allCards.length === 0) {
             studyBtn.style.display = 'none';
+            return;
+        }
+        studyBtn.style.display = 'inline-flex';
+
+        if (currentDueCount > 0) {
+            // Cards are due → show the count and prompt to review them.
+            dueBadge.style.display = '';
+            dueBadge.textContent = currentDueCount;
+            studyBtn.title = `${currentDueCount} thẻ đến hạn ôn`;
+        } else {
+            // Nothing due → offer proactive review of all cards.
+            dueBadge.style.display = 'none';
+            studyBtn.title = 'Ôn lại tất cả';
         }
     }
 

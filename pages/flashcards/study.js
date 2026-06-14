@@ -100,19 +100,36 @@ document.addEventListener('DOMContentLoaded', () => {
     let matchWrong = null;
     let matchRemaining = 0;
 
+    // 'all' mode (from the "Ôn lại tất cả" button or ?mode=all) studies every
+    // card regardless of its review schedule.
+    let includeAll = new URLSearchParams(location.search).get('mode') === 'all';
+
     init();
 
     function init() {
         chrome.runtime.sendMessage({ action: 'getFlashcards' }, (response) => {
             allCards = (response && response.success) ? (response.data || []) : [];
-            const nowIso = new Date().toISOString();
-            queue = allCards
-                .filter(c => (c.nextReviewAt || c.createdAt) <= nowIso)
-                .sort(() => Math.random() - 0.5);
-            total = queue.length;
-            if (total === 0) { show('empty'); return; }
-            nextExercise();
+            startSession(includeAll);
         });
+    }
+
+    function startSession(all) {
+        includeAll = all;
+        const nowIso = new Date().toISOString();
+        const pool = all
+            ? allCards.slice()
+            : allCards.filter(c => (c.nextReviewAt || c.createdAt) <= nowIso);
+        queue = pool.sort(() => Math.random() - 0.5);
+        total = queue.length;
+
+        // Reset per-session state so repeated sessions start clean.
+        mastered = new Set();
+        everWrong = new Set();
+        mistakes = 0;
+        sessionLog = [];
+
+        if (total === 0) { show('empty'); return; }
+        nextExercise();
     }
 
     function show(state) {
@@ -688,6 +705,14 @@ document.addEventListener('DOMContentLoaded', () => {
     [backToGridBtn, doneBackBtn].forEach(btn => btn?.addEventListener('click', () => {
         chrome.tabs.create({ url: chrome.runtime.getURL('pages/flashcards/flashcards.html') });
         window.close();
+    }));
+
+    // "Ôn lại tất cả" — restart a session with every card, ignoring the schedule.
+    const studyAllEmptyBtn = document.getElementById('studyAllEmptyBtn');
+    const studyAllDoneBtn = document.getElementById('studyAllDoneBtn');
+    [studyAllEmptyBtn, studyAllDoneBtn].forEach(btn => btn?.addEventListener('click', () => {
+        if (allCards.length === 0) { show('empty'); return; }
+        startSession(true);
     }));
 
     // ========== Theme ==========

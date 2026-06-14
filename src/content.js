@@ -669,7 +669,8 @@ function createTranslatePopup() {
                     lastSelectedText,
                     savedTargetLang || 'vi',
                     apiKey,
-                    true // forceAI
+                    true, // forceAI
+                    lastSelectedContext
                 );
 
                 resultDiv.innerHTML = translationData.data || translationData; // Handle object or string
@@ -799,7 +800,9 @@ async function showTranslatePopup() {
         const translationResponse = await translateText(
             lastSelectedText,
             savedTargetLang || 'vi',
-            apiKey
+            apiKey,
+            false, // forceAI — keep cascade; context is used when it falls back to AI
+            lastSelectedContext
         );
 
         let htmlContent = '';
@@ -982,7 +985,7 @@ function speakPopupText() {
 
 // ========== TRANSLATION API ==========
 
-async function translateText(text, targetLang, apiKey, forceAI = false) {
+async function translateText(text, targetLang, apiKey, forceAI = false, context = '') {
     // Note: We don't block on missing apiKey here anymore because MyMemory might work without it.
     // The background script will handle missing key error if it needs to fallback to AI.
 
@@ -993,6 +996,7 @@ async function translateText(text, targetLang, apiKey, forceAI = false) {
                 text: text,
                 targetLang: targetLang,
                 forceAI: forceAI,
+                context: context,
             },
             (response) => {
                 if (chrome.runtime.lastError) {

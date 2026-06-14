@@ -27,7 +27,7 @@ async function getGeminiModel() {
 }
 
 // Helper function to translate text using Gemini API
-async function translateTextWithGemini(text, targetLang, apiKey) {
+async function translateTextWithGemini(text, targetLang, apiKey, context = '') {
     const languageNames = {
         en: 'English',
         vi: 'Vietnamese',
@@ -46,8 +46,26 @@ async function translateTextWithGemini(text, targetLang, apiKey) {
 
     const targetLanguage = languageNames[targetLang] || 'Vietnamese';
 
-    const prompt = `You are a professional translator. Translate the following text into ${targetLanguage} and detect the language of the source text.
+    // Only include the context block if it actually adds information beyond the text itself.
+    const cleanContext = (context || '').trim();
+    const useContext =
+        cleanContext &&
+        cleanContext.toLowerCase() !== text.trim().toLowerCase() &&
+        cleanContext.length <= 600;
+    const contextBlock = useContext
+        ? `\nSurrounding context (for disambiguation ONLY — do NOT translate or include it in the output, just use it to pick the correct meaning of ambiguous words):\n"""${cleanContext}"""\n`
+        : '';
 
+    const prompt = `You are an expert, native-level translator. Translate the text below into ${targetLanguage} and detect the source language.
+
+Guidelines:
+- Produce a natural, fluent translation that a native ${targetLanguage} speaker would actually write — convey the meaning, NOT a word-for-word literal rendering.
+- Preserve the original tone and register (formal/casual/technical) and any nuance.
+- Adapt idioms, slang, and wordplay to natural equivalents in ${targetLanguage} rather than translating them literally.
+- Keep proper nouns, brand names, code, URLs, numbers, and placeholders unchanged.
+- Preserve the original line breaks and basic formatting.
+- Output ONLY the translation — no explanations, notes, alternatives, or quotation marks added.
+${contextBlock}
 Respond with ONLY a valid JSON object (no markdown, no code fences, no explanations) in this exact format:
 {"translation": "<the translated text>", "detectedLanguage": "<source language name in English, e.g. English>"}
 
@@ -70,9 +88,9 @@ ${text}`;
                         },
                     ],
                     generationConfig: {
-                        temperature: 0.1, // Reduced for speed and consistency
-                        topK: 1,
-                        topP: 1,
+                        temperature: 0.3, // Low for accuracy, but enough headroom for natural phrasing
+                        topK: 40,
+                        topP: 0.95,
                         maxOutputTokens: 1024, // Reduced from 2048 to speed up finalization
                     },
                 }),
@@ -440,6 +458,73 @@ chrome.runtime.onInstalled.addListener(() => {
         title: 'Open AI Translator Settings',
         contexts: ['all'],
     });
+
+    setupStudyReminderAlarm();
+});
+
+// ========== Study reminders (spaced-repetition notifications) ==========
+const STUDY_ALARM_NAME = 'studyReminder';
+const STUDY_NOTIFICATION_ID = 'studyReminderNotification';
+// How often (minutes) to check for due cards while the browser is running.
+const STUDY_CHECK_PERIOD_MIN = 60;
+// Don't re-notify more than once per this window even if cards stay due.
+const STUDY_RENOTIFY_COOLDOWN_MS = 3 * 60 * 60 * 1000; // 3 hours
+
+function setupStudyReminderAlarm() {
+    chrome.alarms.create(STUDY_ALARM_NAME, {
+        delayInMinutes: 1,
+        periodInMinutes: STUDY_CHECK_PERIOD_MIN,
+    });
+}
+
+// Re-arm the alarm whenever the service worker / browser starts.
+chrome.runtime.onStartup.addListener(setupStudyReminderAlarm);
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === STUDY_ALARM_NAME) {
+        checkAndNotifyDueCards().catch((e) =>
+            console.error('[AI Translator] Study reminder check failed:', e)
+        );
+    }
+});
+
+async function checkAndNotifyDueCards() {
+    const { studyReminderEnabled, lastStudyReminderAt } =
+        await chrome.storage.local.get(['studyReminderEnabled', 'lastStudyReminderAt']);
+
+    // Default ON when the user has never set the preference.
+    if (studyReminderEnabled === false) return;
+
+    // Respect the cooldown so we don't nag every hour.
+    const last = lastStudyReminderAt ? new Date(lastStudyReminderAt).getTime() : 0;
+    if (Date.now() - last < STUDY_RENOTIFY_COOLDOWN_MS) return;
+
+    const due = await getDueFlashcards();
+    if (!due || due.length === 0) return;
+
+    const count = due.length;
+    chrome.notifications.create(STUDY_NOTIFICATION_ID, {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('assets/icons/icon128.png'),
+        title: 'Đến giờ ôn từ vựng! 📚',
+        message:
+            count === 1
+                ? 'Bạn có 1 thẻ đến hạn ôn tập. Bấm để luyện tập ngay.'
+                : `Bạn có ${count} thẻ đến hạn ôn tập. Bấm để luyện tập ngay.`,
+        priority: 2,
+    });
+
+    await chrome.storage.local.set({ lastStudyReminderAt: new Date().toISOString() });
+}
+
+// Clicking the reminder opens the study session.
+chrome.notifications.onClicked.addListener((notificationId) => {
+    if (notificationId === STUDY_NOTIFICATION_ID) {
+        chrome.tabs.create({
+            url: chrome.runtime.getURL('pages/flashcards/study.html'),
+        });
+        chrome.notifications.clear(STUDY_NOTIFICATION_ID);
+    }
 });
 
 // Handle context menu clicks
@@ -758,37 +843,31 @@ async function updateFlashcard(id, updatedData) {
     });
 }
 
-// SM-2 spaced repetition.
-// quality: 0=Again, 3=Hard, 4=Good, 5=Easy.
+// Fixed-ladder spaced repetition: correct answers advance through
+// 1 → 7 → 14 → 30 days; afterwards every review stays at 30 days.
+// quality: 0=Again (wrong), 3=Hard, 4=Good, 5=Easy.
+const REVIEW_LADDER_DAYS = [1, 7, 14, 30];
+
 function scheduleNext(card, quality) {
-    const ef = typeof card.easeFactor === 'number' ? card.easeFactor : 2.5;
     const reps = typeof card.repetitions === 'number' ? card.repetitions : 0;
     const now = Date.now();
 
     let nextRepetitions, nextIntervalDays, nextReviewMs;
-    let nextEf = ef;
 
     if (quality < 3) {
-        // Lapse: reset reps, retry in 10 minutes.
+        // Lapse: reset progress, retry in 10 minutes.
         nextRepetitions = 0;
         nextIntervalDays = 0;
         nextReviewMs = now + 10 * 60 * 1000;
     } else {
-        if (reps === 0) nextIntervalDays = 1;
-        else if (reps === 1) nextIntervalDays = 6;
-        else nextIntervalDays = Math.round((card.interval || 1) * ef);
+        // Pick the interval for the current step, then advance the step.
+        const step = Math.min(reps, REVIEW_LADDER_DAYS.length - 1);
+        nextIntervalDays = REVIEW_LADDER_DAYS[step];
         nextRepetitions = reps + 1;
         nextReviewMs = now + nextIntervalDays * 24 * 60 * 60 * 1000;
     }
 
-    // Update ease factor for any non-lapse rating (and for lapses we leave EF unchanged but clamp).
-    if (quality >= 3) {
-        nextEf = ef + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
-        if (nextEf < 1.3) nextEf = 1.3;
-    }
-
     return {
-        easeFactor: nextEf,
         repetitions: nextRepetitions,
         interval: nextIntervalDays,
         lastReviewedAt: new Date(now).toISOString(),
@@ -1118,12 +1197,60 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     const result = await translateTextWithGemini(
                         request.text,
                         request.targetLang,
-                        apiKey
+                        apiKey,
+                        request.context
                     );
                     result.source = 'ai';
                     sendResponse(result);
                     saveEntry(result);
                 } else {
+                    // User-selected primary translation engine.
+                    // 'auto' (default) keeps the smart cascade below.
+                    const { translationEngine } = await chrome.storage.local.get('translationEngine');
+                    const engine = translationEngine || 'auto';
+
+                    if (engine !== 'auto') {
+                        let primary;
+                        try {
+                            if (engine === 'ai') {
+                                if (!apiKey) {
+                                    primary = { success: false, error: 'Gemini API Key not found' };
+                                } else {
+                                    primary = await translateTextWithGemini(
+                                        request.text,
+                                        request.targetLang,
+                                        apiKey,
+                                        request.context
+                                    );
+                                    if (primary.success) primary.source = 'ai';
+                                }
+                            } else if (engine === 'google') {
+                                primary = await checkDictionaryWithGoogle(
+                                    request.text,
+                                    request.targetLang
+                                );
+                            } else if (engine === 'mymemory') {
+                                primary = await translateWithMyMemory(
+                                    request.text,
+                                    request.targetLang
+                                );
+                            }
+                        } catch (engineError) {
+                            primary = { success: false, error: engineError.message };
+                        }
+
+                        if (primary && primary.success) {
+                            sendResponse(primary);
+                            saveEntry(primary);
+                            return;
+                        }
+                        console.log(
+                            `[AI Translator] Selected engine "${engine}" failed, falling back to auto cascade:`,
+                            primary && primary.error
+                        );
+                        // Fall through to the auto cascade below.
+                    }
+
                     const wordsCount = request.text.trim().split(/\s+/).length;
 
                     if (wordsCount <= 3) {
@@ -1166,7 +1293,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     const aiResult = await translateTextWithGemini(
                         request.text,
                         request.targetLang,
-                        apiKey
+                        apiKey,
+                        request.context
                     );
                     aiResult.source = 'ai';
                     sendResponse(aiResult);

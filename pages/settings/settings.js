@@ -5,10 +5,12 @@ const apiKeyInput = document.getElementById('apiKey');
 const toggleApiKeyBtn = document.getElementById('toggleApiKey');
 const targetLangSelect = document.getElementById('targetLang');
 const geminiModelSelect = document.getElementById('geminiModel');
+const translationEngineSelect = document.getElementById('translationEngine');
 const saveApiKeyBtn = document.getElementById('saveApiKey');
 const grammarCheckToggle = document.getElementById('grammarCheckEnabled');
 const inlineTranslationToggle = document.getElementById('inlineTranslationEnabled');
 const hoverTranslationToggle = document.getElementById('hoverTranslationEnabled');
+const studyReminderToggle = document.getElementById('studyReminderEnabled');
 const myMemoryUsage = document.getElementById('myMemoryUsage');
 const myMemoryProgressBar = document.getElementById('myMemoryProgressBar');
 const grammarUsage = document.getElementById('grammarUsage');
@@ -38,9 +40,11 @@ async function loadSettings() {
       'apiKey',
       'savedTargetLang',
       'geminiModel',
+      'translationEngine',
       'grammarCheckEnabled',
       'inlineTranslationEnabled',
       'hoverTranslationEnabled',
+      'studyReminderEnabled',
     ]);
 
     if (data.apiKey) {
@@ -55,6 +59,10 @@ async function loadSettings() {
       geminiModelSelect.value = data.geminiModel;
     }
 
+    if (data.translationEngine) {
+      translationEngineSelect.value = data.translationEngine;
+    }
+
     if (data.grammarCheckEnabled !== undefined) {
       grammarCheckToggle.checked = data.grammarCheckEnabled;
     }
@@ -66,6 +74,9 @@ async function loadSettings() {
     if (data.hoverTranslationEnabled !== undefined) {
       hoverTranslationToggle.checked = data.hoverTranslationEnabled;
     }
+
+    // Study reminder defaults to ON when never set.
+    studyReminderToggle.checked = data.studyReminderEnabled !== false;
 
   } catch (error) {
     console.error('Failed to load settings:', error);
@@ -186,6 +197,7 @@ function setupEventListeners() {
         apiKey: apiKey,
         savedTargetLang: targetLangSelect.value,
         geminiModel: geminiModelSelect.value,
+        translationEngine: translationEngineSelect.value,
       });
       showToast('Settings saved successfully!', 'success');
 
@@ -215,6 +227,20 @@ function setupEventListeners() {
       showToast(`Model đã đổi: ${selectedText}`, 'success');
     } catch (error) {
       console.error('Failed to save model:', error);
+    }
+  });
+
+  // Save translation engine preference
+  translationEngineSelect.addEventListener('change', async () => {
+    try {
+      await chrome.storage.local.set({
+        translationEngine: translationEngineSelect.value,
+      });
+      const selectedText =
+        translationEngineSelect.options[translationEngineSelect.selectedIndex].text;
+      showToast(`Engine dịch đã đổi: ${selectedText}`, 'success');
+    } catch (error) {
+      console.error('Failed to save translation engine:', error);
     }
   });
 
@@ -304,6 +330,24 @@ function setupEventListeners() {
       });
     } catch (error) {
       console.error('Failed to update hover translation setting:', error);
+      showToast('Failed to update setting', 'error');
+    }
+  });
+
+  // Toggle study reminder
+  studyReminderToggle.addEventListener('change', async () => {
+    try {
+      await chrome.storage.local.set({
+        studyReminderEnabled: studyReminderToggle.checked,
+      });
+      showToast(
+        studyReminderToggle.checked
+          ? 'Đã bật nhắc ôn từ vựng'
+          : 'Đã tắt nhắc ôn từ vựng',
+        'success'
+      );
+    } catch (error) {
+      console.error('Failed to update study reminder setting:', error);
       showToast('Failed to update setting', 'error');
     }
   });
