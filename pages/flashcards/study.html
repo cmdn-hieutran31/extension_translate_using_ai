@@ -1,105 +1,108 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Translator - Study</title>
-    <link rel="stylesheet" href="flashcards.css">
+    <title>Lingo - Học từ vựng</title>
+    <link rel="stylesheet" href="../../shared/theme.css">
     <link rel="stylesheet" href="study.css">
 </head>
 <body>
-    <div class="study-container">
-        <header class="study-header">
-            <button class="study-close" id="closeBtn" title="Back to Flashcards">←</button>
-            <div class="study-progress">
-                <span id="progressText">0 / 0</span>
-                <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="lp-study">
+        <header class="lp-study-header">
+            <button class="lp-study-back" id="closeBtn" title="Về Flashcards">
+                <span data-icon="arrow-left" data-icon-size="18"></span>
+            </button>
+            <div class="lp-study-progress">
+                <span class="lp-study-progress-text" id="progressText">0 / 0</span>
+                <div class="lp-study-progress-bar"><div class="lp-study-progress-fill" id="progressFill"></div></div>
             </div>
-            <button class="btn-icon" id="themeToggleBtn" title="Toggle Light/Dark Theme">
-                <svg id="themeIcon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <button class="lp-study-theme-toggle" id="themeToggleBtn" title="Đổi giao diện sáng/tối">
+                <span id="themeIcon"></span>
             </button>
         </header>
 
-        <main class="study-main">
-            <div id="loadingState" class="study-state">
-                <div class="spinner"></div>
-                <p>Loading study session...</p>
+        <main class="lp-study-main">
+            <div id="loadingState" class="lp-study-state">
+                <div class="lp-study-state-icon"><span data-icon="loader" data-icon-size="30" data-icon-class="lp-spin"></span></div>
+                <p>Đang tải phiên học...</p>
             </div>
 
-            <div id="emptyState" class="study-state" hidden>
-                <div class="study-emoji">🎉</div>
-                <h2>All caught up!</h2>
-                <p>No cards due for review right now. Save more words from any webpage and come back.</p>
-                <button class="btn-primary" id="backToGridBtn">Back to Flashcards</button>
+            <div id="emptyState" class="lp-study-state" hidden>
+                <div class="lp-study-state-icon is-success"><span data-icon="check-circle" data-icon-size="36"></span></div>
+                <h2>Đã ôn hết!</h2>
+                <p>Không còn thẻ nào đến hạn ôn. Lưu thêm từ trên các trang web rồi quay lại nhé.</p>
+                <button class="lp-btn-primary" id="backToGridBtn">Về Flashcards</button>
             </div>
 
-            <div id="doneState" class="study-state" hidden>
-                <div class="study-emoji">✨</div>
-                <h2>Session complete!</h2>
+            <div id="doneState" class="lp-study-state" hidden>
+                <div class="lp-study-state-icon is-celebrate"><span data-icon="award" data-icon-size="36"></span></div>
+                <h2>Hoàn thành phiên học!</h2>
                 <p>
-                    <span class="stat-correct" id="masteredText">0 / 0</span> mastered
-                    · <span class="stat-wrong" id="mistakesText">0</span> mistake(s)
+                    <span class="lp-study-stat-correct" id="masteredText">0 / 0</span> đã thuộc
+                    · <span class="lp-study-stat-wrong" id="mistakesText">0</span> lỗi
                 </p>
-                <div class="accuracy"><span id="accuracyText">0%</span> first-try accuracy</div>
-                <div class="review-log" id="reviewLog"></div>
-                <button class="btn-primary" id="doneBackBtn">Back to Flashcards</button>
+                <div class="lp-study-accuracy"><span data-icon="target" data-icon-size="14"></span> <span id="accuracyText">0%</span> đúng ngay lần đầu</div>
+                <div class="lp-study-review-log" id="reviewLog"></div>
+                <button class="lp-btn-primary" id="doneBackBtn">Về Flashcards</button>
             </div>
 
-            <div id="exerciseStage" class="exercise-stage" hidden>
-                <div class="exercise-meta">
-                    <span class="exercise-type-badge" id="typeBadge">—</span>
+            <div id="exerciseStage" class="lp-study-stage" hidden>
+                <div class="lp-study-meta">
+                    <span class="lp-study-type-badge" id="typeBadge">—</span>
                 </div>
 
                 <!-- Multiple choice (word → translation) -->
-                <div class="exercise-panel" id="panelChoice" hidden>
-                    <div class="prompt">Choose the correct translation</div>
-                    <div class="prompt-word">
+                <div class="lp-study-panel" id="panelChoice" hidden>
+                    <div class="lp-study-prompt">Chọn bản dịch đúng</div>
+                    <div class="lp-study-prompt-word">
                         <span id="choiceWord"></span>
-                        <button class="speak-inline" id="choiceSpeak" title="Listen">🔊</button>
+                        <button class="lp-study-speak" id="choiceSpeak" title="Nghe"><span data-icon="volume" data-icon-size="15"></span></button>
                     </div>
-                    <div class="choice-grid" id="choiceGrid"></div>
+                    <div class="lp-study-choices" id="choiceGrid"></div>
                 </div>
 
                 <!-- Type translation -->
-                <div class="exercise-panel" id="panelType" hidden>
-                    <div class="prompt">Type the translation</div>
-                    <div class="prompt-word">
+                <div class="lp-study-panel" id="panelType" hidden>
+                    <div class="lp-study-prompt">Gõ bản dịch</div>
+                    <div class="lp-study-prompt-word">
                         <span id="typeWord"></span>
-                        <button class="speak-inline" id="typeSpeak" title="Listen">🔊</button>
+                        <button class="lp-study-speak" id="typeSpeak" title="Nghe"><span data-icon="volume" data-icon-size="15"></span></button>
                     </div>
-                    <input type="text" class="answer-input" id="typeInput" placeholder="Your answer..." autocomplete="off" autocapitalize="off" spellcheck="false">
-                    <button class="btn-primary submit-btn" id="typeSubmit">Check (Enter)</button>
+                    <input type="text" class="lp-study-input" id="typeInput" placeholder="Câu trả lời của bạn..." autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="lp-btn-primary lp-study-submit" id="typeSubmit">Kiểm tra (Enter)</button>
                 </div>
 
                 <!-- Fill in the blank -->
-                <div class="exercise-panel" id="panelFill" hidden>
-                    <div class="prompt">Fill in the missing word</div>
-                    <div class="fill-sentence" id="fillSentence"></div>
-                    <div class="fill-hint" id="fillHint"></div>
-                    <input type="text" class="answer-input" id="fillInput" placeholder="The missing word..." autocomplete="off" autocapitalize="off" spellcheck="false">
-                    <button class="btn-primary submit-btn" id="fillSubmit">Check (Enter)</button>
+                <div class="lp-study-panel" id="panelFill" hidden>
+                    <div class="lp-study-prompt">Điền từ còn thiếu</div>
+                    <div class="lp-study-fill" id="fillSentence"></div>
+                    <div class="lp-study-fill-hint" id="fillHint"></div>
+                    <input type="text" class="lp-study-input" id="fillInput" placeholder="Từ còn thiếu..." autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="lp-btn-primary lp-study-submit" id="fillSubmit">Kiểm tra (Enter)</button>
                 </div>
 
                 <!-- Listening -->
-                <div class="exercise-panel" id="panelListen" hidden>
-                    <div class="prompt">Listen and choose the word you hear</div>
-                    <button class="speak-big" id="listenPlay" title="Play audio">🔊 Play again</button>
-                    <div class="choice-grid" id="listenGrid"></div>
+                <div class="lp-study-panel" id="panelListen" hidden>
+                    <div class="lp-study-prompt">Nghe và chọn từ bạn nghe được</div>
+                    <button class="lp-study-speak-big" id="listenPlay" title="Phát lại"><span data-icon="volume" data-icon-size="18"></span> Nghe lại</button>
+                    <div class="lp-study-choices" id="listenGrid"></div>
                 </div>
 
                 <!-- Feedback -->
-                <div class="feedback" id="feedback" hidden>
-                    <div class="feedback-icon" id="feedbackIcon"></div>
-                    <div class="feedback-title" id="feedbackTitle"></div>
-                    <div class="feedback-detail" id="feedbackDetail"></div>
-                    <button class="btn-primary" id="continueBtn">Continue (Enter)</button>
+                <div class="lp-study-feedback" id="feedback" hidden>
+                    <div class="lp-study-feedback-icon" id="feedbackIcon"></div>
+                    <div class="lp-study-feedback-title" id="feedbackTitle"></div>
+                    <div class="lp-study-feedback-detail" id="feedbackDetail"></div>
+                    <button class="lp-btn-primary" id="continueBtn">Tiếp tục (Enter)</button>
                 </div>
 
-                <button class="skip-btn" id="skipBtn" type="button">Skip / Show answer</button>
+                <button class="lp-study-skip" id="skipBtn" type="button"><span data-icon="eye" data-icon-size="14"></span> Bỏ qua / Hiện đáp án</button>
             </div>
         </main>
     </div>
 
+    <script src="../../shared/icons.js"></script>
     <script src="study.js"></script>
 </body>
 </html>

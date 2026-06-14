@@ -1,4 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
+    renderIcons();
+
     const loadingState = document.getElementById('loadingState');
     const emptyState = document.getElementById('emptyState');
     const doneState = document.getElementById('doneState');
@@ -47,10 +49,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const reviewLog = document.getElementById('reviewLog');
 
     const TYPE_LABELS = {
-        choice: 'Multiple Choice',
-        type: 'Type Translation',
-        fill: 'Fill in the Blank',
-        listen: 'Listening',
+        choice: 'Trắc nghiệm',
+        type: 'Gõ bản dịch',
+        fill: 'Điền từ',
+        listen: 'Nghe',
     };
 
     let allCards = [];
@@ -145,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const frag = document.createDocumentFragment();
         sessionLog.forEach(entry => {
             const row = document.createElement('div');
-            row.className = `review-row ${entry.isCorrect ? 'correct' : 'wrong'}`;
+            row.className = `lp-study-review-row ${entry.isCorrect ? 'correct' : 'wrong'}`;
             const userPart = (!entry.isCorrect && entry.userAnswer)
                 ? `<span class="user-ans">${escapeHtml(entry.userAnswer)}</span>`
                 : '';
@@ -153,16 +155,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const correct = entry.correctAnswer || '';
             const sep = entry.type === 'fill' ? ' (fill)' : ' → ';
             row.innerHTML = `
-                <div class="review-icon">${entry.isCorrect ? '✅' : '❌'}</div>
-                <div class="review-body">
-                    <div class="review-word">${escapeHtml(word)}${entry.type === 'fill' ? '' : sep + escapeHtml(correct)}</div>
-                    <div class="review-answer">${userPart}${entry.type === 'fill' ? `Answer: <b>${escapeHtml(correct)}</b>` : ''}</div>
+                <div class="lp-study-review-icon"><span data-icon="${entry.isCorrect ? 'check-circle' : 'x-circle'}" data-icon-size="18"></span></div>
+                <div class="lp-study-review-body">
+                    <div class="lp-study-review-word">${escapeHtml(word)}${entry.type === 'fill' ? '' : sep + escapeHtml(correct)}</div>
+                    <div class="lp-study-review-answer">${userPart}${entry.type === 'fill' ? `Đáp án: <b>${escapeHtml(correct)}</b>` : ''}</div>
                 </div>
-                <div class="review-type">${TYPE_LABELS[entry.type] || ''}</div>
+                <div class="lp-study-review-type">${TYPE_LABELS[entry.type] || ''}</div>
             `;
             frag.appendChild(row);
         });
         reviewLog.appendChild(frag);
+        renderIcons(reviewLog);
     }
 
     // ---------- Multiple Choice ----------
@@ -194,7 +197,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const regex = new RegExp(escapeRegex(word), 'i');
         const masked = example.replace(regex, '<span class="blank">_____</span>');
         fillSentence.innerHTML = `"${masked}"`;
-        fillHint.innerHTML = `Meaning: <b>${escapeHtml(currentCard.translation || '')}</b>`;
+        fillHint.innerHTML = `Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`;
         fillInput.value = '';
         fillInput.disabled = false;
         fillInput.classList.remove('correct', 'wrong');
@@ -217,8 +220,8 @@ document.addEventListener('DOMContentLoaded', () => {
         options.forEach((opt, idx) => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'choice-btn';
-            btn.innerHTML = `<span class="choice-btn-key">${idx + 1}</span><span>${escapeHtml(opt)}</span>`;
+            btn.className = 'lp-study-choice';
+            btn.innerHTML = `<span class="lp-study-choice-key">${idx + 1}</span><span>${escapeHtml(opt)}</span>`;
             btn.dataset.value = opt;
             btn.addEventListener('click', () => onChoicePicked(container, btn, opt, correctValue));
             container.appendChild(btn);
@@ -232,11 +235,11 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.classList.add(isCorrect ? 'correct' : 'wrong');
         // Reveal the right answer too if user was wrong
         if (!isCorrect) {
-            container.querySelectorAll('.choice-btn').forEach(b => {
+            container.querySelectorAll('.lp-study-choice').forEach(b => {
                 if (b.dataset.value === correctValue) b.classList.add('correct');
             });
         }
-        container.querySelectorAll('.choice-btn').forEach(b => b.disabled = true);
+        container.querySelectorAll('.lp-study-choice').forEach(b => b.disabled = true);
         finalize(isCorrect, value);
     }
 
@@ -265,11 +268,11 @@ document.addEventListener('DOMContentLoaded', () => {
         skipBtn.hidden = true;
         const correctAnswer = currentType === 'fill' ? currentCard.word : currentCard.translation;
         const extra = currentType === 'fill'
-            ? `<br>Meaning: <b>${escapeHtml(currentCard.translation || '')}</b>`
+            ? `<br>Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`
             : (currentCard.example ? `<br><i>"${escapeHtml(currentCard.example)}"</i>` : '');
         feedback.classList.add(isCorrect ? 'correct' : 'wrong');
-        feedbackIcon.textContent = isCorrect ? '✅' : '❌';
-        feedbackTitle.textContent = isCorrect ? 'Correct!' : 'Not quite';
+        setIcon(feedbackIcon, isCorrect ? 'check-circle' : 'x-circle', { size: 38 });
+        feedbackTitle.textContent = isCorrect ? 'Chính xác!' : 'Chưa đúng';
         if (isCorrect) {
             feedbackDetail.innerHTML = `<b>${escapeHtml(correctAnswer)}</b>${extra}`;
         } else {
@@ -316,7 +319,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentType === 'choice' || currentType === 'listen') {
             const container = currentType === 'choice' ? choiceGrid : listenGrid;
             const expected = currentType === 'choice' ? currentCard.translation : currentCard.word;
-            container.querySelectorAll('.choice-btn').forEach(b => {
+            container.querySelectorAll('.lp-study-choice').forEach(b => {
                 if (b.dataset.value === expected) b.classList.add('correct');
                 b.disabled = true;
             });
@@ -340,7 +343,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!answered && (currentType === 'choice' || currentType === 'listen')) {
             if (e.key >= '1' && e.key <= '4') {
                 const container = currentType === 'choice' ? choiceGrid : listenGrid;
-                const btn = container.querySelectorAll('.choice-btn')[Number(e.key) - 1];
+                const btn = container.querySelectorAll('.lp-study-choice')[Number(e.key) - 1];
                 if (btn) btn.click();
             }
         }
@@ -436,26 +439,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // ========== Theme ==========
     const themeToggleBtn = document.getElementById('themeToggleBtn');
     const themeIcon = document.getElementById('themeIcon');
-    function updateThemeUI(theme) {
-        if (theme === 'light') {
-            document.documentElement.setAttribute('data-theme', 'light');
-            themeIcon.innerHTML = '<circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>';
-        } else {
-            document.documentElement.removeAttribute('data-theme');
-            themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>';
-        }
+    function applyTheme(theme) {
+        if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+        else document.documentElement.removeAttribute('data-theme');
+        setIcon(themeIcon, theme === 'dark' ? 'sun' : 'moon', { size: 16 });
     }
     chrome.storage.local.get(['globalTheme'], (data) => {
-        const def = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-        updateThemeUI(data.globalTheme || def);
+        applyTheme(data.globalTheme || 'light');
     });
     themeToggleBtn.addEventListener('click', () => {
-        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-        const newTheme = isLight ? 'dark' : 'light';
+        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const newTheme = isDark ? 'light' : 'dark';
         chrome.storage.local.set({ globalTheme: newTheme });
-        updateThemeUI(newTheme);
+        applyTheme(newTheme);
     });
     chrome.storage.onChanged.addListener((changes) => {
-        if (changes.globalTheme) updateThemeUI(changes.globalTheme.newValue);
+        if (changes.globalTheme) applyTheme(changes.globalTheme.newValue);
     });
 });
