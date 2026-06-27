@@ -1,7 +1,9 @@
 // Settings page JavaScript
 
 // DOM Elements
-const apiKeyInput = document.getElementById('apiKey');
+const newApiKeyInput = document.getElementById('newApiKey');
+const apiKeysList = document.getElementById('apiKeysList');
+const addApiKeyBtn = document.getElementById('addApiKey');
 const toggleApiKeyBtn = document.getElementById('toggleApiKey');
 const targetLangSelect = document.getElementById('targetLang');
 const geminiModelSelect = document.getElementById('geminiModel');
@@ -19,6 +21,7 @@ const resetTimeElement = document.getElementById('resetTime');
 
 // State
 let apiKeyVisible = false;
+let apiKeys = []; // list of Gemini API keys (rotated automatically by background)
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -38,6 +41,7 @@ async function loadSettings() {
   try {
     const data = await chrome.storage.local.get([
       'apiKey',
+      'apiKeys',
       'savedTargetLang',
       'geminiModel',
       'translationEngine',
@@ -47,9 +51,12 @@ async function loadSettings() {
       'studyReminderEnabled',
     ]);
 
-    if (data.apiKey) {
-      apiKeyInput.value = data.apiKey;
+    // Load keys, migrating a legacy single `apiKey` into the list.
+    apiKeys = Array.isArray(data.apiKeys) ? data.apiKeys.filter(Boolean) : [];
+    if (apiKeys.length === 0 && data.apiKey) {
+      apiKeys = [data.apiKey];
     }
+    renderApiKeys();
 
     if (data.savedTargetLang) {
       targetLangSelect.value = data.savedTargetLang;
@@ -176,30 +183,31 @@ function updateResetTime() {
 
 // Setup event listeners
 function setupEventListeners() {
-  // Toggle API key visibility
+  // Toggle new-key input visibility
   toggleApiKeyBtn.addEventListener('click', () => {
     apiKeyVisible = !apiKeyVisible;
-    apiKeyInput.type = apiKeyVisible ? 'text' : 'password';
+    newApiKeyInput.type = apiKeyVisible ? 'text' : 'password';
     setIcon(toggleApiKeyBtn, apiKeyVisible ? 'eye-off' : 'eye', { size: 18 });
   });
 
-  // Save API key
-  saveApiKeyBtn.addEventListener('click', async () => {
-    const apiKey = apiKeyInput.value.trim();
-
-    if (!apiKey) {
-      showToast('Please enter your API key', 'error');
-      return;
+  // Add a Gemini API key to the rotation list
+  addApiKeyBtn.addEventListener('click', addApiKey);
+  newApiKeyInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addApiKey();
     }
+  });
 
+  // Save other settings (target language, model, engine)
+  saveApiKeyBtn.addEventListener('click', async () => {
     try {
       await chrome.storage.local.set({
-        apiKey: apiKey,
         savedTargetLang: targetLangSelect.value,
         geminiModel: geminiModelSelect.value,
         translationEngine: translationEngineSelect.value,
       });
-      showToast('Settings saved successfully!', 'success');
+      showToast('Đã lưu cài đặt!', 'success');
 
       // Notify all tabs to update
       chrome.tabs.query({}, (tabs) => {
@@ -212,8 +220,8 @@ function setupEventListeners() {
         });
       });
     } catch (error) {
-      console.error('Failed to save API key:', error);
-      showToast('Failed to save API key', 'error');
+      console.error('Failed to save settings:', error);
+      showToast('Lưu cài đặt thất bại', 'error');
     }
   });
 
@@ -352,6 +360,71 @@ function setupEventListeners() {
     }
   });
 
+}
+
+// ===== API key list management =====
+function maskApiKey(key) {
+  if (key.length <= 12) return key.slice(0, 4) + '••••';
+  return key.slice(0, 6) + '••••••' + key.slice(-4);
+}
+
+function renderApiKeys() {
+  apiKeysList.innerHTML = '';
+  apiKeys.forEach((key, index) => {
+    const masked = maskApiKey(key);
+    const row = document.createElement('div');
+    row.className = 'lp-key-row';
+    row.innerHTML = `
+      <span class="lp-key-icon">${icon('key-round', { size: 16 })}</span>
+      <span class="lp-key-text" title="${masked}">${masked}</span>
+      <span class="lp-key-badge">Key ${index + 1}</span>
+      <button class="lp-key-delete" type="button" title="Xoá key">${icon('trash', { size: 16 })}</button>
+    `;
+    row.querySelector('.lp-key-delete').addEventListener('click', () => removeApiKey(index));
+    apiKeysList.appendChild(row);
+  });
+}
+
+async function persistApiKeys() {
+  await chrome.storage.local.set({
+    apiKeys,
+    // Keep the legacy single key in sync for backward compatibility.
+    apiKey: apiKeys[0] || '',
+    // Reset rotation pointer & cooldowns whenever the key set changes.
+    geminiKeyIndex: 0,
+    geminiKeyCooldowns: {},
+  });
+
+  // Let content scripts / popup refresh their "missing key" banner.
+  chrome.tabs.query({}, (tabs) => {
+    tabs.forEach((tab) => {
+      chrome.tabs.sendMessage(tab.id, { action: 'settingsUpdated' }).catch(() => {});
+    });
+  });
+}
+
+async function addApiKey() {
+  const key = newApiKeyInput.value.trim();
+  if (!key) {
+    showToast('Vui lòng nhập API key', 'error');
+    return;
+  }
+  if (apiKeys.includes(key)) {
+    showToast('Key này đã có trong danh sách', 'error');
+    return;
+  }
+  apiKeys.push(key);
+  await persistApiKeys();
+  newApiKeyInput.value = '';
+  renderApiKeys();
+  showToast(`Đã thêm key (tổng ${apiKeys.length})`, 'success');
+}
+
+async function removeApiKey(index) {
+  apiKeys.splice(index, 1);
+  await persistApiKeys();
+  renderApiKeys();
+  showToast('Đã xoá key', 'success');
 }
 
 // Show toast notification

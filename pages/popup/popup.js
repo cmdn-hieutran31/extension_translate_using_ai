@@ -124,7 +124,7 @@ chrome.storage.onChanged.addListener((changes) => {
     if (changes.globalTheme) {
         applyTheme(changes.globalTheme.newValue);
     }
-    if (changes.apiKey) {
+    if (changes.apiKey || changes.apiKeys) {
         updateApiKeyBanner();
     }
     if (changes.geminiModel) {
@@ -133,9 +133,14 @@ chrome.storage.onChanged.addListener((changes) => {
 });
 
 // ===== API key banner =====
+async function hasGeminiKey() {
+    const { apiKey, apiKeys } = await chrome.storage.local.get(['apiKey', 'apiKeys']);
+    const list = Array.isArray(apiKeys) ? apiKeys.filter(Boolean) : [];
+    return list.length > 0 || !!apiKey;
+}
+
 async function updateApiKeyBanner() {
-    const { apiKey } = await chrome.storage.local.get('apiKey');
-    apiKeyBanner.style.display = apiKey ? 'none' : 'flex';
+    apiKeyBanner.style.display = (await hasGeminiKey()) ? 'none' : 'flex';
 }
 
 openSettingsFromBanner.addEventListener('click', () => {
@@ -777,8 +782,7 @@ function attachTranslateResultListeners(resultText) {
             const text = sourceText.value.trim();
             if (!text) return;
 
-            const { apiKey } = await chrome.storage.local.get('apiKey');
-            if (!apiKey) {
+            if (!(await hasGeminiKey())) {
                 flashBtnError('Cần API key — mở Cài đặt');
                 return;
             }

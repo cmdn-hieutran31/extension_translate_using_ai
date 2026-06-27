@@ -26,8 +26,155 @@ async function getGeminiModel() {
     return data.geminiModel || 'gemini-1.5-flash-lite';
 }
 
+// ========== GEMINI API KEY MANAGER (multi-key + auto rotation) ==========
+// Users can store several Gemini keys. Requests are spread across them
+// round-robin (so daily quota adds up = "translate more"), and a key that
+// returns 429 / invalid is put on a short cooldown and skipped automatically
+// so the next request transparently uses another key (no 1-2 min wait).
+
+const KEY_COOLDOWN_RATE_LIMIT = 60 * 1000; // 429 → rest this key for 60s
+const KEY_COOLDOWN_INVALID = 10 * 60 * 1000; // bad / unauthorized key → rest 10 min
+
+// Returns the configured Gemini keys, migrating a legacy single `apiKey`.
+async function getApiKeys() {
+    const data = await chrome.storage.local.get(['apiKeys', 'apiKey']);
+    let keys = Array.isArray(data.apiKeys) ? data.apiKeys : [];
+    if (keys.length === 0 && data.apiKey) {
+        keys = [data.apiKey];
+        await chrome.storage.local.set({ apiKeys: keys });
+    }
+    // Trim, drop empties, de-duplicate while preserving order.
+    return [...new Set(keys.map((k) => String(k).trim()).filter(Boolean))];
+}
+
+async function hasApiKey() {
+    return (await getApiKeys()).length > 0;
+}
+
+// Order keys for a request: round-robin start point, cooled-down keys last.
+async function getKeysForRequest() {
+    const keys = await getApiKeys();
+    if (keys.length === 0) return [];
+
+    const st = await chrome.storage.local.get(['geminiKeyIndex', 'geminiKeyCooldowns']);
+    const start = (st.geminiKeyIndex || 0) % keys.length;
+    const cooldowns = st.geminiKeyCooldowns || {};
+    const now = Date.now();
+
+    // Advance the round-robin pointer for the next request (fire-and-forget).
+    chrome.storage.local.set({ geminiKeyIndex: (start + 1) % keys.length });
+
+    const rotated = keys.slice(start).concat(keys.slice(0, start));
+    const fresh = rotated.filter((k) => !(cooldowns[k] > now));
+    const cooled = rotated.filter((k) => cooldowns[k] > now);
+    return fresh.concat(cooled); // try cooled keys only as a last resort
+}
+
+async function markKeyCooldown(key, ms) {
+    const st = await chrome.storage.local.get('geminiKeyCooldowns');
+    const cd = st.geminiKeyCooldowns || {};
+    cd[key] = Date.now() + ms;
+    // Garbage-collect expired entries so the object stays small.
+    const now = Date.now();
+    for (const k of Object.keys(cd)) if (cd[k] <= now) delete cd[k];
+    await chrome.storage.local.set({ geminiKeyCooldowns: cd });
+}
+
+// Calls Gemini generateContent, rotating through keys on rate-limit / invalid
+// key. Returns parsed JSON on success; throws on total failure.
+async function callGeminiAPI(body, { timeout = 15000 } = {}) {
+    const keys = await getKeysForRequest();
+    if (keys.length === 0) {
+        const err = new Error('NO_API_KEY');
+        err.code = 'NO_API_KEY';
+        throw err;
+    }
+
+    const model = await getGeminiModel();
+    let lastError = null;
+    let sawRateLimit = false;
+
+    for (const key of keys) {
+        try {
+            const response = await fetchWithTimeout(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body),
+                    timeout,
+                }
+            );
+
+            if (response.status === 429) {
+                await markKeyCooldown(key, KEY_COOLDOWN_RATE_LIMIT);
+                sawRateLimit = true;
+                lastError = new Error('API Rate Limit Exceeded');
+                continue; // try the next key
+            }
+
+            if (!response.ok) {
+                const errorData = await response.json().catch(() => ({}));
+                const message = errorData.error?.message || `API error: ${response.status}`;
+                // Invalid / unauthorized key → rest it longer and try another.
+                if ([400, 401, 403].includes(response.status)) {
+                    await markKeyCooldown(key, KEY_COOLDOWN_INVALID);
+                    lastError = new Error(message);
+                    continue;
+                }
+                // Server-side / transient error → also try the next key.
+                lastError = new Error(message);
+                continue;
+            }
+
+            const data = await response.json();
+            if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
+                lastError = new Error('Invalid response from API');
+                continue;
+            }
+            return data; // success
+        } catch (error) {
+            // Network / timeout / abort → remember and try the next key.
+            lastError = error;
+            continue;
+        }
+    }
+
+    if (sawRateLimit) {
+        throw new Error('Tất cả API key đều đang bị giới hạn. Vui lòng đợi 1-2 phút hoặc thêm key mới.');
+    }
+    throw lastError || new Error('All API keys failed');
+}
+
+// ========== TRANSLATION CACHE (speed + fewer API calls) ==========
+const TRANSLATION_CACHE_TTL = 10 * 60 * 1000; // 10 minutes
+const TRANSLATION_CACHE_MAX = 300;
+const translationCache = new Map(); // key → { response, ts }
+
+function getCachedTranslation(cacheKey) {
+    const hit = translationCache.get(cacheKey);
+    if (!hit) return null;
+    if (Date.now() - hit.ts > TRANSLATION_CACHE_TTL) {
+        translationCache.delete(cacheKey);
+        return null;
+    }
+    // Refresh LRU position.
+    translationCache.delete(cacheKey);
+    translationCache.set(cacheKey, hit);
+    return hit.response;
+}
+
+function setCachedTranslation(cacheKey, response) {
+    translationCache.set(cacheKey, { response, ts: Date.now() });
+    if (translationCache.size > TRANSLATION_CACHE_MAX) {
+        // Evict the oldest entry (first inserted).
+        const oldest = translationCache.keys().next().value;
+        translationCache.delete(oldest);
+    }
+}
+
 // Helper function to translate text using Gemini API
-async function translateTextWithGemini(text, targetLang, apiKey, context = '') {
+async function translateTextWithGemini(text, targetLang, context = '') {
     const languageNames = {
         en: 'English',
         vi: 'Vietnamese',
@@ -73,48 +220,22 @@ Text to translate:
 ${text}`;
 
     try {
-        const model = await getGeminiModel();
-        const response = await fetchWithTimeout(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        const data = await callGeminiAPI(
             {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    contents: [
-                        {
-                            parts: [{ text: prompt }],
-                        },
-                    ],
-                    generationConfig: {
-                        temperature: 0.3, // Low for accuracy, but enough headroom for natural phrasing
-                        topK: 40,
-                        topP: 0.95,
-                        maxOutputTokens: 1024, // Reduced from 2048 to speed up finalization
+                contents: [
+                    {
+                        parts: [{ text: prompt }],
                     },
-                }),
-                timeout: 15000, // 15 seconds for AI
-            }
+                ],
+                generationConfig: {
+                    temperature: 0.3, // Low for accuracy, but enough headroom for natural phrasing
+                    topK: 40,
+                    topP: 0.95,
+                    maxOutputTokens: 1024, // Reduced from 2048 to speed up finalization
+                },
+            },
+            { timeout: 15000 }
         );
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            if (response.status === 429) {
-                throw new Error(
-                    'API Rate Limit Exceeded. Please wait 1-2 minutes before trying again.'
-                );
-            }
-            throw new Error(
-                errorData.error?.message || `API error: ${response.status}`
-            );
-        }
-
-        const data = await response.json();
-
-        if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-            throw new Error('Invalid response from API');
-        }
 
         const rawText = data.candidates[0].content.parts[0].text.trim();
 
@@ -302,7 +423,7 @@ async function checkDictionaryWithGoogle(text, targetLang) {
 }
 
 // Helper function to check grammar using Gemini API
-async function checkGrammarWithGemini(text, apiKey) {
+async function checkGrammarWithGemini(text) {
     const prompt = `You are a professional grammar checker. Your task is to:
 1. Check ONLY grammar errors (subject-verb agreement, verb tense, sentence structure, articles, etc.)
 2. Do NOT change capitalization - keep the original capitalization exactly as is
@@ -314,46 +435,22 @@ Text to check:
 ${text}`;
 
     try {
-        const model = await getGeminiModel();
-        const response = await fetchWithTimeout(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        const data = await callGeminiAPI(
             {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    contents: [
-                        {
-                            parts: [{ text: prompt }],
-                        },
-                    ],
-                    generationConfig: {
-                        temperature: 0.3,
-                        topK: 1,
-                        topP: 1,
-                        maxOutputTokens: 2048,
+                contents: [
+                    {
+                        parts: [{ text: prompt }],
                     },
-                }),
-                timeout: 15000,
-            }
+                ],
+                generationConfig: {
+                    temperature: 0.3,
+                    topK: 1,
+                    topP: 1,
+                    maxOutputTokens: 2048,
+                },
+            },
+            { timeout: 15000 }
         );
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            if (response.status === 429) {
-                throw new Error('Too many requests. Please wait a moment.');
-            }
-            throw new Error(
-                errorData.error?.message || `API error: ${response.status}`
-            );
-        }
-
-        const data = await response.json();
-
-        if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-            throw new Error('Invalid response from API');
-        }
 
         return {
             success: true,
@@ -365,7 +462,7 @@ ${text}`;
 }
 
 // Helper: Extract text from image using Gemini Vision API
-async function extractTextWithGemini(imageData, apiKey) {
+async function extractTextWithGemini(imageData) {
     const prompt = `Extract ALL text from this image accurately.
 Rules:
 1. Preserve the original structure and line breaks
@@ -375,51 +472,30 @@ Rules:
 5. Do not add any formatting or additional text`;
 
     try {
-        const model = await getGeminiModel();
-        const response = await fetchWithTimeout(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        const data = await callGeminiAPI(
             {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    contents: [
-                        {
-                            parts: [
-                                { text: prompt },
-                                {
-                                    inline_data: {
-                                        mime_type: imageData.split(';')[0].split(':')[1],
-                                        data: imageData.split(',')[1],
-                                    },
+                contents: [
+                    {
+                        parts: [
+                            { text: prompt },
+                            {
+                                inline_data: {
+                                    mime_type: imageData.split(';')[0].split(':')[1],
+                                    data: imageData.split(',')[1],
                                 },
-                            ],
-                        },
-                    ],
-                    generationConfig: {
-                        temperature: 0.1,
-                        topK: 1,
-                        topP: 1,
-                        maxOutputTokens: 4096,
+                            },
+                        ],
                     },
-                }),
-                timeout: 15000,
-            }
+                ],
+                generationConfig: {
+                    temperature: 0.1,
+                    topK: 1,
+                    topP: 1,
+                    maxOutputTokens: 4096,
+                },
+            },
+            { timeout: 15000 }
         );
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(
-                errorData.error?.message || `API error: ${response.status}`
-            );
-        }
-
-        const data = await response.json();
-
-        if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-            throw new Error('Invalid response from API');
-        }
 
         return {
             success: true,
@@ -1173,7 +1249,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     else if (request.action === 'callTranslateAPI') {
         (async () => {
             try {
-                const { apiKey } = await chrome.storage.local.get('apiKey');
+                const targetLang = request.targetLang || 'vi';
+                const { translationEngine } = await chrome.storage.local.get('translationEngine');
+                const engine = request.forceAI ? 'ai' : (translationEngine || 'auto');
+                const cacheKey = `${engine}|${targetLang}|${request.text}`;
 
                 const saveEntry = (result) => {
                     if (!result.success || request.skipHistory) return;
@@ -1183,43 +1262,51 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     addHistory({
                         originalText: request.text,
                         translation,
-                        targetLang: request.targetLang || 'vi',
+                        targetLang,
                         source: result.source || 'unknown',
                         pageUrl: sender.tab?.url || '',
                     }).catch(() => {});
                 };
 
+                // Cache successful responses so repeats are instant and don't burn quota.
+                const finish = (result) => {
+                    if (result && result.success) setCachedTranslation(cacheKey, result);
+                    sendResponse(result);
+                    saveEntry(result);
+                };
+
+                const cached = getCachedTranslation(cacheKey);
+                if (cached) {
+                    sendResponse(cached);
+                    saveEntry(cached); // saveEntry already respects skipHistory
+                    return;
+                }
+
                 if (request.forceAI) {
-                    if (!apiKey) {
-                        sendResponse({ success: false, error: 'API key not found' });
+                    if (!(await hasApiKey())) {
+                        sendResponse({ success: false, error: 'Chưa có Gemini API key' });
                         return;
                     }
                     const result = await translateTextWithGemini(
                         request.text,
-                        request.targetLang,
-                        apiKey,
+                        targetLang,
                         request.context
                     );
                     result.source = 'ai';
-                    sendResponse(result);
-                    saveEntry(result);
+                    finish(result);
                 } else {
                     // User-selected primary translation engine.
                     // 'auto' (default) keeps the smart cascade below.
-                    const { translationEngine } = await chrome.storage.local.get('translationEngine');
-                    const engine = translationEngine || 'auto';
-
                     if (engine !== 'auto') {
                         let primary;
                         try {
                             if (engine === 'ai') {
-                                if (!apiKey) {
-                                    primary = { success: false, error: 'Gemini API Key not found' };
+                                if (!(await hasApiKey())) {
+                                    primary = { success: false, error: 'Chưa có Gemini API key' };
                                 } else {
                                     primary = await translateTextWithGemini(
                                         request.text,
-                                        request.targetLang,
-                                        apiKey,
+                                        targetLang,
                                         request.context
                                     );
                                     if (primary.success) primary.source = 'ai';
@@ -1227,12 +1314,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                             } else if (engine === 'google') {
                                 primary = await checkDictionaryWithGoogle(
                                     request.text,
-                                    request.targetLang
+                                    targetLang
                                 );
                             } else if (engine === 'mymemory') {
                                 primary = await translateWithMyMemory(
                                     request.text,
-                                    request.targetLang
+                                    targetLang
                                 );
                             }
                         } catch (engineError) {
@@ -1240,8 +1327,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         }
 
                         if (primary && primary.success) {
-                            sendResponse(primary);
-                            saveEntry(primary);
+                            finish(primary);
                             return;
                         }
                         console.log(
@@ -1257,11 +1343,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         try {
                             const googleResult = await checkDictionaryWithGoogle(
                                 request.text,
-                                request.targetLang
+                                targetLang
                             );
                             if (googleResult.success) {
-                                sendResponse(googleResult);
-                                saveEntry(googleResult);
+                                finish(googleResult);
                                 return;
                             }
                         } catch (dictError) {
@@ -1272,33 +1357,30 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     try {
                         const mmResult = await translateWithMyMemory(
                             request.text,
-                            request.targetLang
+                            targetLang
                         );
                         if (mmResult.success) {
-                            sendResponse(mmResult);
-                            saveEntry(mmResult);
+                            finish(mmResult);
                             return;
                         }
                     } catch (mmError) {
                         console.log('MyMemory failed, falling back to AI:', mmError.message);
                     }
 
-                    if (!apiKey) {
+                    if (!(await hasApiKey())) {
                         sendResponse({
                             success: false,
-                            error: 'Translation services failed and Gemini API Key not found for fallback.',
+                            error: 'Dịch vụ dịch thất bại và chưa có Gemini API key để dự phòng.',
                         });
                         return;
                     }
                     const aiResult = await translateTextWithGemini(
                         request.text,
-                        request.targetLang,
-                        apiKey,
+                        targetLang,
                         request.context
                     );
                     aiResult.source = 'ai';
-                    sendResponse(aiResult);
-                    saveEntry(aiResult);
+                    finish(aiResult);
                 }
             } catch (e) {
                 console.error('[AI Translator] callTranslateAPI Error:', e);
@@ -1312,8 +1394,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     } else if (request.action === 'callGrammarCheckAPI') {
         (async () => {
             try {
-                const { apiKey } = await chrome.storage.local.get('apiKey');
-
                 // If forceAI is true, skip LanguageTool and go straight to Gemini
                 if (!request.forceAI) {
                     // Try LanguageTool first
@@ -1333,18 +1413,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 }
 
                 // Fallback to Gemini or if forceAI is true
-                if (!apiKey) {
+                if (!(await hasApiKey())) {
                     sendResponse({
                         success: false,
                         error:
                             (request.forceAI
                                 ? 'AI Deep Check'
-                                : 'LanguageTool fallback') + ' requires an API Key.',
+                                : 'LanguageTool fallback') + ' cần có Gemini API key.',
                     });
                     return;
                 }
 
-                const result = await checkGrammarWithGemini(request.text, apiKey);
+                const result = await checkGrammarWithGemini(request.text);
                 result.source = 'ai';
                 sendResponse(result);
             } catch (e) {
@@ -1355,16 +1435,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     } else if (request.action === 'callExtractTextAPI') {
         (async () => {
             try {
-                const { apiKey } = await chrome.storage.local.get('apiKey');
-                if (!apiKey) {
-                    sendResponse({ success: false, error: 'API key not found' });
+                if (!(await hasApiKey())) {
+                    sendResponse({ success: false, error: 'Chưa có Gemini API key' });
                     return;
                 }
 
-                const result = await extractTextWithGemini(
-                    request.imageData,
-                    apiKey
-                );
+                const result = await extractTextWithGemini(request.imageData);
                 sendResponse(result);
             } catch (e) {
                 sendResponse({ success: false, error: e.message });

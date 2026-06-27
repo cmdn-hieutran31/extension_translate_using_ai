@@ -198,6 +198,99 @@
     margin-top: var(--space-2);
 }
 
+/* ===== Secondary button ===== */
+.lp-btn-secondary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    height: 44px;
+    padding: 11px 20px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-primary);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.lp-btn-secondary:hover {
+    background: var(--color-surface-alt);
+    border-color: var(--color-primary);
+}
+
+/* ===== API keys list ===== */
+.lp-keys-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.lp-keys-list:empty {
+    display: none;
+}
+
+.lp-key-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: 10px 12px;
+    background: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-input);
+}
+
+.lp-key-row .lp-key-icon {
+    display: flex;
+    color: var(--color-primary);
+    flex-shrink: 0;
+}
+
+.lp-key-row .lp-key-text {
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    color: var(--color-text-primary);
+    letter-spacing: 0.02em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.lp-key-row .lp-key-badge {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    color: var(--color-primary);
+}
+
+.lp-key-row .lp-key-delete {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: var(--radius-icon);
+    background: transparent;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+
+.lp-key-row .lp-key-delete:hover {
+    background: var(--del-bg);
+    color: var(--color-error);
+}
+
 /* ===== Feature toggles ===== */
 .lp-feature-item {
     display: flex;

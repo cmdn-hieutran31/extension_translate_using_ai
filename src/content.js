@@ -64,6 +64,18 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
+// Build the translation-source badge HTML shown under the result.
+function renderSourceBadge(source) {
+    if (source === 'ai') {
+        return `<span class="ai-lp-source-badge ai-lp-source-ai">${icon('sparkle', { size: 12 })} AI</span>`;
+    }
+    if (source === 'mymemory') {
+        return `<span class="ai-lp-source-badge ai-lp-source-mymemory">MyMemory</span>`;
+    }
+    // google_dict / google
+    return `<span class="ai-lp-source-badge ai-lp-source-google">${icon('globe', { size: 12 })} Google</span>`;
+}
+
 // ========== SETTINGS LOADING ==========
 
 async function loadSettings() {
@@ -118,46 +130,73 @@ function createTranslateIcon() {
     translateIcon = document.createElement('div');
     translateIcon.id = 'ai-translator-icon';
     translateIcon.className = 'ai-translator-icon';
-    // Use icon file from extension
-    translateIcon.innerHTML = `<img src="${chrome.runtime.getURL('assets/icons/icon24.png')}" alt="Translate" style="width: 20px; height: 20px; pointer-events: none;">`;
+    // Lingo brand mark (gradient square + languages glyph), consistent with the app UI
+    translateIcon.innerHTML = icon('languages', { size: 18 });
 
     // Add styles via style tag
     if (!document.getElementById('ai-translator-styles')) {
         const style = document.createElement('style');
         style.id = 'ai-translator-styles';
         style.textContent = `
-      .ai-translator-popup {
-        --ai-popup-bg: rgba(255, 255, 255, 0.95);
-        --ai-popup-text: #1f2937;
-        --ai-popup-border: rgba(0, 0, 0, 0.1);
-        --ai-popup-shadow: rgba(0, 0, 0, 0.15);
-        --ai-header-bg: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        --ai-result-bg: rgba(0, 0, 0, 0.03);
-        --ai-result-border: rgba(0, 0, 0, 0.05);
-        --ai-btn-bg: #667eea;
-        --ai-btn-hover: #5568d3;
-        --ai-btn-text: #ffffff;
+      @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
+
+      /* ===== Lingo design tokens — Light (default), scoped to extension UI ===== */
+      .ai-translator-popup,
+      .ai-hover-tooltip,
+      .ai-grammar-modal,
+      .ai-lingo-toast,
+      .ai-grammar-indicator,
+      .ai-translator-icon {
+        --lp-bg: #F5F7FE;
+        --lp-surface: #FFFFFF;
+        --lp-surface-alt: #EEF1FC;
+        --lp-border: #E2E6F5;
+        --lp-text: #1E2138;
+        --lp-text-sec: #6B7280;
+        --lp-primary: #4F6EF7;
+        --lp-secondary: #8B5CF6;
+        --lp-success: #22C55E;
+        --lp-error: #F43F5E;
+        --lp-warning: #F59E0B;
+        --lp-gradient: linear-gradient(135deg, #4F6EF7, #8B5CF6);
+        --lp-shadow-primary: 0 6px 16px rgba(79, 110, 247, .28);
+        --lp-shadow-card: 0 1px 2px rgba(30, 33, 56, .06), 0 10px 30px rgba(30, 33, 56, .14);
+        --lp-add-bg: rgba(34, 197, 94, .14);
+        --lp-del-bg: rgba(244, 63, 94, .12);
+        --lp-font: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      }
+      /* Dark overrides (class applied to the component root) */
+      .ai-theme-dark {
+        --lp-bg: #14162B;
+        --lp-surface: #1E2140;
+        --lp-surface-alt: #262A4D;
+        --lp-border: rgba(255, 255, 255, .08);
+        --lp-text: #F1F3FF;
+        --lp-text-sec: #9CA3C7;
+        --lp-primary: #7C8CFF;
+        --lp-secondary: #A78BFA;
+        --lp-success: #3DD66F;
+        --lp-error: #FB5C76;
+        --lp-warning: #FBB033;
+        --lp-gradient: linear-gradient(135deg, #6C7FFF, #A78BFA);
+        --lp-shadow-primary: 0 6px 18px rgba(108, 127, 255, .40);
+        --lp-shadow-card: 0 1px 2px rgba(0, 0, 0, .25), 0 12px 34px rgba(0, 0, 0, .45);
+        --lp-add-bg: rgba(61, 214, 111, .18);
+        --lp-del-bg: rgba(251, 92, 118, .16);
       }
 
-      .ai-theme-dark {
-        --ai-popup-bg: rgba(20, 20, 25, 0.85);
-        --ai-popup-text: #f8fafc;
-        --ai-popup-border: rgba(255, 255, 255, 0.1);
-        --ai-popup-shadow: rgba(0, 0, 0, 0.5);
-        --ai-header-bg: linear-gradient(135deg, #7e22ce 0%, #3b82f6 100%);
-        --ai-result-bg: rgba(0, 0, 0, 0.4);
-        --ai-result-border: rgba(255, 255, 255, 0.05);
-        --ai-btn-bg: rgba(255, 255, 255, 0.1);
-        --ai-btn-hover: rgba(255, 255, 255, 0.2);
-        --ai-btn-text: #ffffff;
+      @keyframes ai-lp-rise {
+        from { opacity: 0; transform: translateY(8px); }
+        to { opacity: 1; transform: translateY(0); }
       }
 
       .ai-translator-icon {
         position: absolute !important;
         width: 32px !important;
         height: 32px !important;
-        background: none !important;
-        box-shadow: none !important;
+        background: var(--lp-gradient) !important;
+        color: #fff !important;
+        box-shadow: var(--lp-shadow-primary) !important;
         cursor: pointer !important;
         display: none !important;
         align-items: center !important;
@@ -165,52 +204,73 @@ function createTranslateIcon() {
         z-index: 2147483647 !important;
         transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
         border: none !important;
+        border-radius: 10px !important;
         user-select: none !important;
         padding: 0 !important;
       }
-      .ai-translator-icon img {
-        width: 32px !important;
-        height: 32px !important;
-        filter: drop-shadow(0 4px 6px rgba(0,0,0,0.3)) !important;
+      .ai-translator-icon svg {
+        width: 18px !important;
+        height: 18px !important;
         pointer-events: none !important;
       }
       .ai-translator-icon:hover {
-        transform: scale(1.15) !important;
+        transform: scale(1.12) !important;
       }
 
       .ai-translator-popup {
         position: absolute !important;
-        width: 360px !important;
-        max-width: 90vw !important;
-        background: var(--ai-popup-bg) !important;
-        color: var(--ai-popup-text) !important;
-        border-radius: 16px !important;
-        box-shadow: 0 10px 30px var(--ai-popup-shadow), inset 0 1px 1px rgba(255,255,255,0.1) !important;
-        backdrop-filter: blur(20px) !important;
-        -webkit-backdrop-filter: blur(20px) !important;
+        width: 374px !important;
+        max-width: 92vw !important;
+        background: var(--lp-bg) !important;
+        color: var(--lp-text) !important;
+        border-radius: 22px !important;
+        box-shadow: var(--lp-shadow-card) !important;
         z-index: 2147483647 !important;
         display: none !important;
-        border: 1px solid var(--ai-popup-border) !important;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        border: 1px solid var(--lp-border) !important;
+        font-family: var(--lp-font) !important;
         overflow: hidden !important;
-        opacity: 1 !important;
-        visibility: visible !important;
+        animation: ai-lp-rise 0.24s ease !important;
       }
 
       .ai-translator-popup-header {
         display: flex !important;
         justify-content: space-between !important;
         align-items: center !important;
-        padding: 14px 18px !important;
-        background: var(--ai-header-bg) !important;
-        color: white !important;
+        padding: 12px 14px !important;
+        background: var(--lp-surface) !important;
+        border-bottom: 1px solid var(--lp-border) !important;
       }
+      .ai-lp-brand {
+        display: flex !important;
+        align-items: center !important;
+        gap: 10px !important;
+      }
+      .ai-lp-logo {
+        width: 34px !important;
+        height: 34px !important;
+        border-radius: 10px !important;
+        background: var(--lp-gradient) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        color: #fff !important;
+        box-shadow: var(--lp-shadow-primary) !important;
+        flex-shrink: 0 !important;
+      }
+      .ai-lp-logo svg { width: 18px !important; height: 18px !important; }
+      .ai-lp-brand-text { display: flex !important; flex-direction: column !important; line-height: 1.1 !important; }
       .ai-translator-popup-title {
-        font-weight: 600 !important;
-        font-size: 15px !important;
-        letter-spacing: -0.01em !important;
+        font-weight: 700 !important;
+        font-size: 14.5px !important;
+        color: var(--lp-text) !important;
       }
-      
+      .ai-lp-subtitle {
+        font-size: 11px !important;
+        font-weight: 500 !important;
+        color: var(--lp-text-sec) !important;
+      }
+
       .ai-translator-popup-controls {
         display: flex !important;
         gap: 6px !important;
@@ -218,75 +278,96 @@ function createTranslateIcon() {
       }
 
       .ai-translator-popup-icon-btn {
-        background: none !important;
-        border: none !important;
-        color: white !important;
+        background: var(--lp-surface-alt) !important;
+        border: 1px solid var(--lp-border) !important;
+        color: var(--lp-text-sec) !important;
         cursor: pointer !important;
         padding: 0 !important;
-        width: 28px !important;
-        height: 28px !important;
+        width: 32px !important;
+        height: 32px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        border-radius: 6px !important;
+        border-radius: 10px !important;
         transition: all 0.2s !important;
       }
+      .ai-translator-popup-icon-btn svg { width: 16px !important; height: 16px !important; }
       .ai-translator-popup-icon-btn:hover {
-        background: rgba(255, 255, 255, 0.2) !important;
+        color: var(--lp-primary) !important;
+        border-color: var(--lp-primary) !important;
       }
       .ai-translator-popup-speak-header.playing {
-        color: #fcd34d !important;
-        animation: ai-pulse-header 1s infinite alternate !important;
-      }
-      
-      @keyframes ai-pulse-header {
-        from { opacity: 1; filter: drop-shadow(0 0 4px rgba(252, 211, 77, 0.6)); }
-        to { opacity: 0.7; filter: drop-shadow(0 0 0 rgba(252, 211, 77, 0)); }
+        color: var(--lp-primary) !important;
+        border-color: var(--lp-primary) !important;
+        background: color-mix(in srgb, var(--lp-primary) 14%, var(--lp-surface)) !important;
       }
 
       .ai-spinner {
         width: 14px !important;
         height: 14px !important;
         border: 2px solid rgba(128, 128, 128, 0.3) !important;
-        border-top-color: var(--ai-popup-text) !important;
+        border-top-color: currentColor !important;
         border-radius: 50% !important;
-        animation: ai-spin 0.6s linear infinite !important;
+        animation: ai-spin 0.7s linear infinite !important;
         display: inline-block !important;
       }
       @keyframes ai-spin {
         to { transform: rotate(360deg); }
       }
+      .lp-spin { animation: ai-spin 0.8s linear infinite !important; }
 
       .ai-translator-popup-content {
-        padding: 16px !important;
+        padding: 14px !important;
       }
 
       .ai-translator-popup-result {
         padding: 14px !important;
-        background: var(--ai-result-bg) !important;
-        border: 1px solid var(--ai-result-border) !important;
-        border-radius: 12px !important;
-        font-size: 14px !important;
-        line-height: 1.5 !important;
-        color: var(--ai-popup-text) !important;
-        min-height: 60px !important;
-        max-height: 300px !important;
+        background: var(--lp-surface) !important;
+        border: 1px solid var(--lp-border) !important;
+        border-radius: 16px !important;
+        font-size: 15px !important;
+        line-height: 1.6 !important;
+        color: var(--lp-text) !important;
+        min-height: 54px !important;
+        max-height: 320px !important;
         overflow-y: auto !important;
         white-space: pre-wrap !important;
-        box-shadow: inset 0 2px 4px rgba(0,0,0,0.05) !important;
+        box-shadow: var(--lp-shadow-card) !important;
       }
       .ai-translator-popup-result::-webkit-scrollbar { width: 6px !important; }
-      .ai-translator-popup-result::-webkit-scrollbar-thumb { background: rgba(150,150,150,0.4) !important; border-radius: 3px !important; }
+      .ai-translator-popup-result::-webkit-scrollbar-thumb { background: var(--lp-border) !important; border-radius: 3px !important; }
+      .ai-lp-result-word {
+        font-weight: 600 !important;
+        font-size: 16px !important;
+        color: var(--lp-text) !important;
+        display: block !important;
+        margin-bottom: 4px !important;
+      }
 
       .ai-translator-popup-source {
-        font-size: 10px !important;
-        color: var(--ai-popup-text) !important;
-        opacity: 0.5 !important;
-        font-style: italic !important;
-        text-align: right !important;
-        margin-top: 8px !important;
-        padding-right: 4px !important;
+        font-size: 11.5px !important;
+        font-weight: 600 !important;
+        color: var(--lp-text-sec) !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+        margin-top: 10px !important;
+        padding: 0 2px !important;
       }
+      .ai-translator-popup-source:empty { display: none !important; }
+      .ai-lp-source-badge {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 4px 10px !important;
+        border-radius: 999px !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+      }
+      .ai-lp-source-badge svg { width: 12px !important; height: 12px !important; }
+      .ai-lp-source-ai { background: var(--lp-gradient) !important; color: #fff !important; }
+      .ai-lp-source-mymemory { background: color-mix(in srgb, var(--lp-secondary) 16%, var(--lp-surface)) !important; color: var(--lp-secondary) !important; }
+      .ai-lp-source-google { background: var(--lp-surface-alt) !important; color: var(--lp-text-sec) !important; }
 
       .ai-translator-popup-actions {
         display: flex !important;
@@ -296,63 +377,52 @@ function createTranslateIcon() {
 
       .ai-translator-popup-btn {
         flex: 1 !important;
-        padding: 6px 10px !important;
-        border: 1px solid rgba(128, 128, 128, 0.15) !important;
-        border-radius: 12px !important;
-        font-size: 12px !important;
+        padding: 9px 12px !important;
+        border: 1px solid var(--lp-border) !important;
+        border-radius: 999px !important;
+        font-size: 12.5px !important;
         font-weight: 600 !important;
         cursor: pointer !important;
-        background: rgba(128, 128, 128, 0.05) !important;
-        color: var(--ai-popup-text) !important;
-        transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
+        background: var(--lp-surface) !important;
+        color: var(--lp-text) !important;
+        transition: all 0.2s ease !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        gap: 4px !important;
+        gap: 6px !important;
         min-width: 0 !important;
         white-space: nowrap !important;
+        font-family: var(--lp-font) !important;
       }
-      .ai-theme-dark .ai-translator-popup-btn {
-        background: rgba(255, 255, 255, 0.05) !important;
-      }
-      
+      .ai-translator-popup-btn svg { width: 15px !important; height: 15px !important; }
       .ai-translator-popup-btn:hover {
-        background: rgba(128, 128, 128, 0.15) !important;
-        transform: translateY(-2px) !important;
+        background: var(--lp-surface-alt) !important;
+        transform: translateY(-1px) !important;
       }
-      .ai-theme-dark .ai-translator-popup-btn:hover {
-        background: rgba(255, 255, 255, 0.1) !important;
-      }
-      
+
       .ai-translator-popup-btn#ai-translator-popup-save {
-        color: #d97706 !important;
-        border-color: rgba(245, 158, 11, 0.3) !important;
-        background: rgba(245, 158, 11, 0.05) !important;
+        color: var(--lp-warning) !important;
       }
-      .ai-theme-dark .ai-translator-popup-btn#ai-translator-popup-save {
-        color: #fcd34d !important;
+      .ai-translator-popup-btn#ai-translator-popup-save.saved {
+        background: color-mix(in srgb, var(--lp-warning) 16%, var(--lp-surface)) !important;
+        border-color: transparent !important;
       }
-      .ai-translator-popup-btn#ai-translator-popup-save:hover {
-        background: rgba(245, 158, 11, 0.15) !important;
-        box-shadow: 0 4px 12px rgba(245, 158, 11, 0.1) !important;
-      }
-      
+      .ai-translator-popup-btn#ai-translator-popup-save.saved svg { fill: currentColor !important; }
+
       .ai-translator-popup-btn#ai-translator-popup-ai {
-        color: #059669 !important;
-        border-color: rgba(16, 185, 129, 0.3) !important;
-        background: rgba(16, 185, 129, 0.05) !important;
-      }
-      .ai-theme-dark .ai-translator-popup-btn#ai-translator-popup-ai {
-        color: #34d399 !important;
+        background: var(--lp-gradient) !important;
+        color: #fff !important;
+        border-color: transparent !important;
+        box-shadow: var(--lp-shadow-primary) !important;
       }
       .ai-translator-popup-btn#ai-translator-popup-ai:hover {
-        background: rgba(16, 185, 129, 0.15) !important;
-        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.1) !important;
+        filter: saturate(1.05) !important;
+        transform: translateY(-1px) !important;
       }
 
       .ai-dict-container {
         margin-top: 12px !important;
-        border-top: 1px solid var(--ai-result-border) !important;
+        border-top: 1px solid var(--lp-border) !important;
         padding-top: 12px !important;
         display: flex !important;
         flex-direction: column !important;
@@ -361,9 +431,8 @@ function createTranslateIcon() {
       .ai-dict-group { display: flex !important; flex-direction: column !important; gap: 6px !important; }
       .ai-dict-type {
         font-size: 11px !important;
-        color: var(--ai-popup-text) !important;
-        opacity: 0.7 !important;
-        font-weight: 600 !important;
+        color: var(--lp-text-sec) !important;
+        font-weight: 700 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.05em !important;
       }
@@ -375,85 +444,249 @@ function createTranslateIcon() {
         line-height: 1.4 !important;
       }
       .ai-dict-badge {
-        background: var(--ai-header-bg) !important;
+        background: var(--lp-gradient) !important;
         color: white !important;
         padding: 2px 8px !important;
-        border-radius: 6px !important;
+        border-radius: 999px !important;
         font-weight: 600 !important;
         white-space: nowrap !important;
-        border: 1px solid rgba(255,255,255,0.2) !important;
       }
       .ai-dict-related {
-        color: var(--ai-popup-text) !important;
-        opacity: 0.6 !important;
+        color: var(--lp-text-sec) !important;
         padding-top: 2px !important;
       }
 
+      /* ===== GRAMMAR MODAL ===== */
+      .ai-grammar-modal {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 2147483646 !important;
+        background: rgba(15, 18, 40, 0.55) !important;
+        backdrop-filter: blur(3px) !important;
+        -webkit-backdrop-filter: blur(3px) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        padding: 16px !important;
+        font-family: var(--lp-font) !important;
+      }
+      .ai-grammar-card {
+        background: var(--lp-surface) !important;
+        color: var(--lp-text) !important;
+        border: 1px solid var(--lp-border) !important;
+        border-radius: 20px !important;
+        padding: 22px !important;
+        max-width: 560px !important;
+        width: 100% !important;
+        max-height: 82vh !important;
+        overflow: auto !important;
+        box-shadow: var(--lp-shadow-card) !important;
+        animation: ai-lp-rise 0.24s ease !important;
+      }
+      .ai-grammar-head {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: center !important;
+        gap: 12px !important;
+        margin-bottom: 16px !important;
+      }
+      .ai-grammar-title {
+        margin: 0 !important;
+        font-size: 16px !important;
+        font-weight: 700 !important;
+        color: var(--lp-text) !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 8px !important;
+      }
+      .ai-grammar-count {
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        padding: 4px 10px !important;
+        border-radius: 999px !important;
+        background: color-mix(in srgb, var(--lp-warning) 16%, var(--lp-surface)) !important;
+        color: var(--lp-warning) !important;
+      }
+      .ai-grammar-close {
+        background: var(--lp-surface-alt) !important;
+        border: 1px solid var(--lp-border) !important;
+        color: var(--lp-text-sec) !important;
+        cursor: pointer !important;
+        width: 32px !important;
+        height: 32px !important;
+        border-radius: 10px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-shrink: 0 !important;
+        transition: all 0.2s !important;
+      }
+      .ai-grammar-close:hover { color: var(--lp-error) !important; border-color: var(--lp-error) !important; }
+      .ai-grammar-close svg { width: 16px !important; height: 16px !important; }
+      .ai-grammar-diff {
+        background: var(--lp-surface-alt) !important;
+        border: 1px solid var(--lp-border) !important;
+        border-radius: 14px !important;
+        padding: 14px 16px !important;
+        font-size: 15.5px !important;
+        line-height: 1.7 !important;
+        color: var(--lp-text) !important;
+        margin-bottom: 18px !important;
+      }
+      .ai-grammar-diff .lp-del {
+        color: var(--lp-error) !important;
+        text-decoration: line-through 1.5px !important;
+        opacity: 0.8 !important;
+      }
+      .ai-grammar-diff .lp-add {
+        color: var(--lp-success) !important;
+        background: var(--lp-add-bg) !important;
+        border-radius: 5px !important;
+        padding: 1px 4px !important;
+        font-weight: 600 !important;
+      }
+      .ai-grammar-actions { display: flex !important; gap: 10px !important; }
+      .ai-grammar-btn {
+        flex: 1 !important;
+        padding: 11px 16px !important;
+        border-radius: 999px !important;
+        font-size: 13.5px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        border: 1px solid var(--lp-border) !important;
+        background: var(--lp-surface) !important;
+        color: var(--lp-text) !important;
+        transition: all 0.2s !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 6px !important;
+        font-family: var(--lp-font) !important;
+      }
+      .ai-grammar-btn svg { width: 15px !important; height: 15px !important; }
+      .ai-grammar-btn:hover { background: var(--lp-surface-alt) !important; }
+      .ai-grammar-btn-primary {
+        background: var(--lp-gradient) !important;
+        color: #fff !important;
+        border-color: transparent !important;
+        box-shadow: var(--lp-shadow-primary) !important;
+      }
+      .ai-grammar-btn-primary:hover { filter: saturate(1.05) !important; background: var(--lp-gradient) !important; }
+
+      /* ===== TOAST NOTIFICATION ===== */
+      .ai-lingo-toast {
+        position: fixed !important;
+        top: 24px !important;
+        right: 24px !important;
+        max-width: 380px !important;
+        min-width: 300px !important;
+        padding: 16px 18px !important;
+        background: var(--lp-surface) !important;
+        color: var(--lp-text) !important;
+        border-radius: 16px !important;
+        border: 1px solid var(--lp-border) !important;
+        box-shadow: var(--lp-shadow-card) !important;
+        z-index: 2147483647 !important;
+        font-family: var(--lp-font) !important;
+        animation: ai-lp-rise 0.3s ease !important;
+      }
+      .ai-lingo-toast-row { display: flex !important; align-items: flex-start !important; gap: 12px !important; }
+      .ai-lingo-toast-icon {
+        width: 34px !important;
+        height: 34px !important;
+        border-radius: 10px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        flex-shrink: 0 !important;
+      }
+      .ai-lingo-toast-icon svg { width: 18px !important; height: 18px !important; }
+      .ai-lingo-toast-icon.ok { background: color-mix(in srgb, var(--lp-success) 16%, var(--lp-surface)) !important; color: var(--lp-success) !important; }
+      .ai-lingo-toast-icon.err { background: color-mix(in srgb, var(--lp-error) 16%, var(--lp-surface)) !important; color: var(--lp-error) !important; }
+      .ai-lingo-toast-title { font-weight: 700 !important; font-size: 14.5px !important; color: var(--lp-text) !important; margin-bottom: 3px !important; }
+      .ai-lingo-toast-msg { font-size: 13px !important; line-height: 1.45 !important; color: var(--lp-text-sec) !important; }
+      .ai-lingo-toast-close {
+        background: none !important;
+        border: none !important;
+        cursor: pointer !important;
+        color: var(--lp-text-sec) !important;
+        padding: 0 !important;
+        margin-left: 6px !important;
+        display: flex !important;
+        align-items: center !important;
+        flex-shrink: 0 !important;
+      }
+      .ai-lingo-toast-close svg { width: 16px !important; height: 16px !important; }
+
+      /* ===== GRAMMAR INDICATOR ===== */
+      .ai-grammar-indicator {
+        background: var(--lp-gradient) !important;
+        color: #fff !important;
+        border: none !important;
+        box-shadow: var(--lp-shadow-primary) !important;
+        width: 26px !important;
+        height: 26px !important;
+        border-radius: 999px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      .ai-grammar-indicator svg { width: 15px !important; height: 15px !important; }
+
       /* ===== HOVER TOOLTIP ===== */
       .ai-hover-tooltip {
-        --ai-popup-bg: rgba(255, 255, 255, 0.95);
-        --ai-popup-text: #1f2937;
-        --ai-popup-border: rgba(0, 0, 0, 0.1);
-        --ai-popup-shadow: rgba(0, 0, 0, 0.15);
-        --ai-result-border: rgba(0, 0, 0, 0.05);
         position: absolute !important;
         width: max-content !important;
         min-width: 160px !important;
         max-width: 360px !important;
-        background: var(--ai-popup-bg) !important;
-        color: var(--ai-popup-text) !important;
-        border: 1px solid var(--ai-popup-border) !important;
-        border-radius: 10px !important;
-        box-shadow: 0 8px 24px var(--ai-popup-shadow) !important;
-        backdrop-filter: blur(16px) !important;
-        -webkit-backdrop-filter: blur(16px) !important;
+        background: var(--lp-surface) !important;
+        color: var(--lp-text) !important;
+        border: 1px solid var(--lp-border) !important;
+        border-radius: 14px !important;
+        box-shadow: var(--lp-shadow-card) !important;
         z-index: 2147483647 !important;
-        padding: 10px 12px !important;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+        padding: 11px 13px !important;
+        font-family: var(--lp-font) !important;
         font-size: 13px !important;
         line-height: 1.5 !important;
         pointer-events: auto !important;
         display: none !important;
-        animation: ai-hover-fadein 0.15s ease-out !important;
-      }
-      @keyframes ai-hover-fadein {
-        from { opacity: 0; transform: translateY(4px); }
-        to   { opacity: 1; transform: translateY(0); }
+        animation: ai-lp-rise 0.15s ease-out !important;
       }
       .ai-hover-tooltip-word {
         font-size: 11px !important;
-        opacity: 0.5 !important;
+        color: var(--lp-text-sec) !important;
         font-weight: 500 !important;
         margin-bottom: 4px !important;
         letter-spacing: 0.02em !important;
       }
       .ai-hover-tooltip-translation {
-        font-weight: 400 !important;
-        font-size: 13px !important;
+        font-weight: 500 !important;
+        font-size: 13.5px !important;
         line-height: 1.6 !important;
-        color: var(--ai-popup-text) !important;
+        color: var(--lp-text) !important;
       }
       .ai-hover-tooltip-dict {
         margin-top: 8px !important;
         padding-top: 8px !important;
-        border-top: 1px solid var(--ai-result-border) !important;
+        border-top: 1px solid var(--lp-border) !important;
         display: flex !important;
         flex-direction: column !important;
         gap: 4px !important;
       }
       .ai-hover-tooltip-dict-type {
         font-size: 10px !important;
-        opacity: 0.5 !important;
+        color: var(--lp-text-sec) !important;
         text-transform: uppercase !important;
         letter-spacing: 0.05em !important;
-        font-weight: 600 !important;
+        font-weight: 700 !important;
       }
       .ai-hover-tooltip-dict-words {
         font-size: 12px !important;
-        opacity: 0.85 !important;
+        color: var(--lp-text) !important;
       }
       .ai-hover-tooltip-loading {
-        opacity: 0.5 !important;
+        color: var(--lp-text-sec) !important;
         font-style: italic !important;
       }
 
@@ -530,29 +763,37 @@ function createTranslatePopup() {
     translatePopup.className = 'ai-translator-popup';
     translatePopup.innerHTML = `
     <div class="ai-translator-popup-header">
-      <span class="ai-translator-popup-title">AI Translator</span>
+      <div class="ai-lp-brand">
+        <div class="ai-lp-logo">${icon('languages', { size: 18 })}</div>
+        <div class="ai-lp-brand-text">
+          <span class="ai-translator-popup-title">Lingo</span>
+          <span class="ai-lp-subtitle">AI Translator</span>
+        </div>
+      </div>
       <div class="ai-translator-popup-controls">
-        <button class="ai-translator-popup-icon-btn" id="ai-translator-popup-theme" title="Toggle Dark/Light Mode">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-moon"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-        </button>
-        <button class="ai-translator-popup-icon-btn ai-translator-popup-speak-header" id="ai-translator-popup-speak" title="Listen" style="display: none;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
-        </button>
-        <button class="ai-translator-popup-icon-btn" id="ai-translator-popup-close" style="font-size:22px; font-weight: 400;">×</button>
+        <button class="ai-translator-popup-icon-btn" id="ai-translator-popup-theme" title="Đổi giao diện sáng/tối">${icon('moon', { size: 16 })}</button>
+        <button class="ai-translator-popup-icon-btn ai-translator-popup-speak-header" id="ai-translator-popup-speak" title="Nghe" style="display: none;">${icon('volume', { size: 16 })}</button>
+        <button class="ai-translator-popup-icon-btn" id="ai-translator-popup-close" title="Đóng">${icon('x', { size: 16 })}</button>
       </div>
     </div>
     <div class="ai-translator-popup-content">
-      <div class="ai-translator-popup-result" id="ai-translator-popup-result">Translation will appear here...</div>
+      <div class="ai-translator-popup-result" id="ai-translator-popup-result">Đang dịch…</div>
       <div id="ai-translator-popup-source" class="ai-translator-popup-source"></div>
       <div class="ai-translator-popup-actions">
-        <button class="ai-translator-popup-btn" id="ai-translator-popup-copy">Copy</button>
-        <button class="ai-translator-popup-btn" id="ai-translator-popup-save">⭐️ Save</button>
-        <button class="ai-translator-popup-btn" id="ai-translator-popup-ai" style="display: none;">✨ AI Translate</button>
+        <button class="ai-translator-popup-btn" id="ai-translator-popup-copy">${icon('copy', { size: 15 })} Copy</button>
+        <button class="ai-translator-popup-btn" id="ai-translator-popup-save">${icon('star', { size: 15 })} Lưu</button>
+        <button class="ai-translator-popup-btn" id="ai-translator-popup-ai" style="display: none;">${icon('sparkle', { size: 15 })} Dịch AI</button>
       </div>
     </div>
   `;
 
     document.body.appendChild(translatePopup);
+
+    // Keep clicks inside the popup from reaching the document "click outside to close"
+    // listener. Without this, buttons that re-render their own innerHTML on click
+    // (theme toggle, save, AI) detach e.target, making the contains() check fail and
+    // closing the popup unexpectedly.
+    translatePopup.addEventListener('click', (e) => e.stopPropagation());
 
     // Event listeners
     document
@@ -575,10 +816,10 @@ function createTranslatePopup() {
         
         if (isDark) {
             translatePopup.classList.add('ai-theme-dark');
-            svgBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>';
+            svgBtn.innerHTML = icon('sun', { size: 16 });
         } else {
             translatePopup.classList.remove('ai-theme-dark');
-            svgBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+            svgBtn.innerHTML = icon('moon', { size: 16 });
         }
     }
 
@@ -615,18 +856,16 @@ function createTranslatePopup() {
         .addEventListener('click', async () => {
              const resultDiv = document.getElementById('ai-translator-popup-result');
              const saveBtn = document.getElementById('ai-translator-popup-save');
-             const originalText = saveBtn.textContent;
-             
-             // Get first translation line or whole text
-             let transText = resultDiv.innerText;
-             if (transText.includes('✨')) {
-                 transText = transText.split('\n')[0].replace('✨', '').trim();
-             }
+             const originalHTML = saveBtn.innerHTML;
 
-             if (!lastSelectedText || !transText || transText.includes('Translating')) return;
+             // Prefer the headline translation word; fall back to first line of result
+             const wordEl = resultDiv.querySelector('.ai-lp-result-word');
+             let transText = wordEl ? wordEl.innerText.trim() : resultDiv.innerText.split('\n')[0].trim();
 
-             saveBtn.textContent = 'Saving...';
-             
+             if (!lastSelectedText || !transText || transText.includes('Đang dịch')) return;
+
+             saveBtn.innerHTML = `${icon('loader', { size: 15, className: 'lp-spin' })} Đang lưu…`;
+
              chrome.runtime.sendMessage({
                  action: 'saveFlashcard',
                  data: {
@@ -638,11 +877,12 @@ function createTranslatePopup() {
                  }
              }, (response) => {
                  if (response && response.success) {
-                     saveBtn.textContent = 'Saved! ✅';
-                     setTimeout(() => { saveBtn.textContent = originalText; }, 2000);
+                     saveBtn.classList.add('saved');
+                     saveBtn.innerHTML = `${icon('check', { size: 15 })} Đã lưu`;
+                     setTimeout(() => { saveBtn.classList.remove('saved'); saveBtn.innerHTML = originalHTML; }, 2000);
                  } else {
-                     saveBtn.textContent = 'Failed ❌';
-                     setTimeout(() => { saveBtn.textContent = originalText; }, 2000);
+                     saveBtn.innerHTML = `${icon('alert-triangle', { size: 15 })} Lỗi`;
+                     setTimeout(() => { saveBtn.innerHTML = originalHTML; }, 2000);
                  }
              });
         });
@@ -654,9 +894,9 @@ function createTranslatePopup() {
             const resultDiv = document.getElementById('ai-translator-popup-result');
             const aiBtn = document.getElementById('ai-translator-popup-ai');
 
-            resultDiv.textContent = 'Translating with AI...';
+            resultDiv.textContent = 'Đang dịch bằng AI…';
             aiBtn.disabled = true;
-            aiBtn.innerHTML = '<div class="ai-spinner"></div> Translating...';
+            aiBtn.innerHTML = `${icon('loader', { size: 15, className: 'lp-spin' })} Đang dịch…`;
 
             try {
                 const { apiKey, savedTargetLang } = await chrome.storage.local.get([
@@ -675,15 +915,15 @@ function createTranslatePopup() {
 
                 resultDiv.innerHTML = translationData.data || translationData; // Handle object or string
                 const sourceDiv = document.getElementById('ai-translator-popup-source');
-                if (sourceDiv) sourceDiv.textContent = 'Translated by Gemini AI';
-                
+                if (sourceDiv) sourceDiv.innerHTML = renderSourceBadge('ai');
+
                 aiBtn.style.display = 'none'; // Hide button after success
                 aiBtn.disabled = false;
-                aiBtn.innerHTML = '✨ AI Translate';
+                aiBtn.innerHTML = `${icon('sparkle', { size: 15 })} Dịch AI`;
             } catch (error) {
-                resultDiv.textContent = 'AI Translation failed: ' + error.message;
+                resultDiv.textContent = 'Dịch AI thất bại: ' + error.message;
                 aiBtn.disabled = false;
-                aiBtn.innerHTML = '✨ AI Translate';
+                aiBtn.innerHTML = `${icon('sparkle', { size: 15 })} Dịch AI`;
             }
         });
 
@@ -781,12 +1021,14 @@ async function showTranslatePopup() {
     const speakBtn = document.getElementById('ai-translator-popup-speak');
 
     // Reset UI state
-    resultDiv.textContent = 'Translating...';
+    resultDiv.innerHTML = `<span class="ai-hover-tooltip-loading">${icon('loader', { size: 14, className: 'lp-spin' })} Đang dịch…</span>`;
     const sourceDiv = document.getElementById('ai-translator-popup-source');
     if (sourceDiv) sourceDiv.textContent = '';
     aiBtn.style.display = 'none';
     aiBtn.disabled = false;
-    aiBtn.innerHTML = '✨ AI Translate';
+    aiBtn.innerHTML = `${icon('sparkle', { size: 15 })} Dịch AI`;
+    const saveBtn = document.getElementById('ai-translator-popup-save');
+    if (saveBtn) { saveBtn.classList.remove('saved'); saveBtn.innerHTML = `${icon('star', { size: 15 })} Lưu`; }
     speakBtn.style.setProperty('display', 'none', 'important');
     speakBtn.classList.remove('playing');
     if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -816,7 +1058,7 @@ async function showTranslatePopup() {
                 // Capture dictionary data for save flashcard
                 lastDictionaryData = resData.dictionary || [];
                 // Render Dictionary UI
-                htmlContent = `<div style="font-weight: 500; font-size: 15px; margin-bottom: 8px;">✨ ${escapeHtml(resData.translation)}</div>`;
+                htmlContent = `<span class="ai-lp-result-word">${escapeHtml(resData.translation)}</span>`;
 
                 if (resData.dictionary.length > 0) {
                     htmlContent += `<div class="ai-dict-container">`;
@@ -856,23 +1098,25 @@ async function showTranslatePopup() {
         
         // Show AI button if source is mymemory
         if (source === 'mymemory') {
-            if (sourceDiv) sourceDiv.textContent = 'Translated by MyMemory (Free API)';
-            aiBtn.style.display = 'block';
+            if (sourceDiv) sourceDiv.innerHTML = renderSourceBadge('mymemory');
+            aiBtn.style.display = 'flex';
             // Track MyMemory usage (chars)
             await trackMyMemoryUsage(lastSelectedText.length);
         } else if (source === 'google_dict') {
-            if (sourceDiv) sourceDiv.textContent = 'Translated by Google Dictionary';
+            if (sourceDiv) sourceDiv.innerHTML = renderSourceBadge('google');
         } else {
-            if (sourceDiv) sourceDiv.textContent = 'Translated by Gemini AI';
+            if (sourceDiv) sourceDiv.innerHTML = renderSourceBadge('ai');
             // Track AI usage (requests)
             await trackUsage('aiTranslateCount', 'aiTranslateLastDate');
         }
+        // Reveal the listen (TTS) control now that we have a result
+        if (speakBtn) speakBtn.style.setProperty('display', 'flex', 'important');
     } catch (error) {
         resultDiv.innerHTML = `
-      <div style="text-align: center; color: #ef4444; padding: 20px;">
-        <div style="font-size: 32px; margin-bottom: 8px;">?</div>
-        <div style="font-weight: 600;">Translation Failed</div>
-        <div style="color: #6b7280; font-size: 13px; margin-top: 8px;">${error.message}</div>
+      <div style="text-align: center; padding: 14px 8px;">
+        <div style="color: var(--lp-error); display: flex; justify-content: center; margin-bottom: 8px;">${icon('alert-triangle', { size: 28 })}</div>
+        <div style="font-weight: 700; color: var(--lp-text);">Dịch thất bại</div>
+        <div style="color: var(--lp-text-sec); font-size: 13px; margin-top: 6px;">${escapeHtml(error.message)}</div>
       </div>
     `;
     }
@@ -902,10 +1146,10 @@ async function copyTranslation() {
     try {
         await navigator.clipboard.writeText(text);
         const copyBtn = document.getElementById('ai-translator-popup-copy');
-        const originalText = copyBtn.textContent;
-        copyBtn.textContent = 'Copied!';
+        const originalHTML = copyBtn.innerHTML;
+        copyBtn.innerHTML = `${icon('check', { size: 15 })} Đã copy`;
         setTimeout(() => {
-            copyBtn.textContent = originalText;
+            copyBtn.innerHTML = originalHTML;
         }, 1500);
     } catch (error) {
         console.error('[AI Translator] Failed to copy:', error);
@@ -1259,6 +1503,8 @@ function showNotification(title, message) {
 
     const notification = document.createElement('div');
     notification.id = 'ai-notification';
+    notification.className = 'ai-lingo-toast';
+    if (currentTheme !== 'light') notification.classList.add('ai-theme-dark');
 
     // Choose icon based on title/context (simple heuristic)
     const lowerTitle = title.toLowerCase();
@@ -1268,52 +1514,19 @@ function showNotification(title, message) {
         (lowerTitle.includes('error') && !lowerTitle.includes('no grammar errors'));
 
     const isSuccess = !isError;
-    const icon = isSuccess ? '✨' : '⚠️';
-    const iconColor = isSuccess ? '#10b981' : '#ef4444'; // Green or Red
-    const accentColor = isSuccess ? '#10b981' : '#ef4444';
+    const iconName = isSuccess ? 'check-circle' : 'alert-triangle';
 
     notification.innerHTML = `
-    <div style="display: flex; align-items: flex-start; gap: 16px;">
-      <div style="font-size: 20px; background: ${isSuccess ? '#d1fae5' : '#fee2e2'}; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: ${iconColor}; flex-shrink: 0;">${icon}</div>
+    <div class="ai-lingo-toast-row">
+      <div class="ai-lingo-toast-icon ${isSuccess ? 'ok' : 'err'}">${icon(iconName, { size: 18 })}</div>
       <div style="flex: 1;">
-        <div style="font-weight: 600; color: #111827; margin-bottom: 4px; font-size: 15px; font-family: sans-serif;">${escapeHtml(title)}</div>
-        <div style="color: #6b7280; font-size: 14px; line-height: 1.4; font-family: sans-serif;">${escapeHtml(message)}</div>
+        <div class="ai-lingo-toast-title">${escapeHtml(title)}</div>
+        <div class="ai-lingo-toast-msg">${escapeHtml(message)}</div>
       </div>
-      <button class="ai-notification-close" style="background: none; border: none; font-size: 20px; cursor: pointer; color: #9ca3af; padding: 0; line-height: 1; margin-left: 8px;">×</button>
+      <button class="ai-notification-close ai-lingo-toast-close">${icon('x', { size: 16 })}</button>
     </div>
   `;
     notification.querySelector('.ai-notification-close').addEventListener('click', () => notification.remove());
-
-    Object.assign(notification.style, {
-        position: 'fixed',
-        top: '24px',
-        right: '24px',
-        maxWidth: '380px',
-        width: 'auto',
-        minWidth: '300px',
-        padding: '20px',
-        background: 'white',
-        borderRadius: '16px',
-        boxShadow: '0 10px 40px rgba(0, 0, 0, 0.1)',
-        zIndex: '2147483647',
-        border: '1px solid rgba(0,0,0,0.05)',
-        borderLeft: `5px solid ${accentColor}`,
-        animation: 'slideIn 0.3s ease-out forwards',
-        fontFamily: 'sans-serif', // Ensure font consistency
-    });
-
-    // Add animation keyframes if not present
-    if (!document.getElementById('ai-notification-styles')) {
-        const style = document.createElement('style');
-        style.id = 'ai-notification-styles';
-        style.textContent = `
-            @keyframes slideIn {
-                from { opacity: 0; transform: translateX(20px); }
-                to { opacity: 1; transform: translateX(0); }
-            }
-        `;
-        document.head.appendChild(style);
-    }
 
     document.body.appendChild(notification);
 
@@ -1334,63 +1547,45 @@ function showGrammarDiff(original, corrected, source = 'languagetool') {
     // Generate diff
     const diff = diffWords(original, corrected);
 
-    // Build HTML for original (showing changes)
-    let originalHtml = '';
-    let correctedHtml = '';
-
+    // Build a single combined diff stream: kept text + deletions + additions
+    let diffHtml = '';
+    let corrections = 0;
     diff.forEach((part) => {
-        const escapedValue = part.value
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;');
+        const escapedValue = escapeHtml(part.value);
         if (part.added) {
-            correctedHtml += `<span style="color: #16a34a; font-weight: bold; background: #dcfce7; padding: 0 2px; border-radius: 2px;">${escapedValue}</span> `;
+            diffHtml += `<span class="lp-add">${escapedValue}</span> `;
+            corrections++;
         } else if (part.removed) {
-            originalHtml += `<span style="text-decoration: line-through; color: #dc2626; background: #fee2e2; padding: 0 2px; border-radius: 2px;">${escapedValue}</span> `;
+            diffHtml += `<span class="lp-del">${escapedValue}</span> `;
         } else {
-            originalHtml += escapedValue + ' ';
-            correctedHtml += escapedValue + ' ';
+            diffHtml += escapedValue + ' ';
         }
     });
 
     const isAI = source === 'ai';
     const aiButtonHtml = isAI
         ? ''
-        : `<button id="ai-deep-check" style="flex: 1; padding: 12px; background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%); color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">✨ Deep Check (AI)</button>`;
+        : `<button id="ai-deep-check" class="ai-grammar-btn ai-grammar-btn-primary">${icon('sparkle', { size: 15 })} Kiểm tra sâu (AI)</button>`;
 
     const dialog = document.createElement('div');
     dialog.id = 'ai-grammar-diff';
-
-    // Full-screen backdrop — clicking outside the card closes the modal
-    Object.assign(dialog.style, {
-        position: 'fixed',
-        inset: '0',
-        zIndex: '2147483646',
-        background: 'rgba(0, 0, 0, 0.5)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-    });
+    dialog.className = 'ai-grammar-modal';
+    if (currentTheme !== 'light') dialog.classList.add('ai-theme-dark');
 
     dialog.innerHTML = `
-    <div id="ai-grammar-diff-card" style="background: white; border-radius: 12px; padding: 24px; max-width: 600px; width: 100%; max-height: 80vh; overflow: auto; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3); color: #1f2937; font-family: sans-serif; position: relative;">
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-        <h2 style="margin: 0; font-size: 18px; color: #1f2937;">Grammar Suggestions ${isAI ? '<span style="font-size: 12px; background: #dbeafe; color: #1e40af; padding: 2px 6px; border-radius: 4px; vertical-align: middle;">AI Powered</span>' : ''}</h2>
-        <button id="ai-grammar-close-btn" style="background: none; border: none; font-size: 24px; cursor: pointer; color: #6b7280;">×</button>
+    <div class="ai-grammar-card">
+      <div class="ai-grammar-head">
+        <h2 class="ai-grammar-title">
+          ${icon('check-circle', { size: 18 })} Gợi ý ngữ pháp
+          ${isAI ? `<span class="ai-lp-source-badge ai-lp-source-ai">${icon('sparkle', { size: 12 })} AI</span>` : ''}
+          <span class="ai-grammar-count">${corrections} chỗ cần sửa</span>
+        </h2>
+        <button id="ai-grammar-close-btn" class="ai-grammar-close">${icon('x', { size: 16 })}</button>
       </div>
-      <div style="margin-bottom: 16px;">
-        <div style="font-size: 13px; font-weight: 600; color: #dc2626; margin-bottom: 8px;">Original (Changes marked):</div>
-        <div style="padding: 12px; background: #fef2f2; border-radius: 8px; font-size: 14px; color: #1f2937; line-height: 1.6;">${originalHtml}</div>
-      </div>
-      <div style="margin-bottom: 20px;">
-        <div style="font-size: 13px; font-weight: 600; color: #16a34a; margin-bottom: 8px;">Corrected:</div>
-        <div style="padding: 12px; background: #f0fdf4; border-radius: 8px; font-size: 14px; color: #1f2937; line-height: 1.6;">${correctedHtml}</div>
-      </div>
-      <div style="display: flex; gap: 12px;">
-        <button id="ai-copy-corrected" style="flex: 1; padding: 12px; background: #22c55e; color: white; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">Copy Corrected</button>
+      <div class="ai-grammar-diff">${diffHtml}</div>
+      <div class="ai-grammar-actions">
+        <button id="ai-copy-corrected" class="ai-grammar-btn">${icon('copy', { size: 15 })} Copy bản đã sửa</button>
         ${aiButtonHtml}
-        <button id="ai-grammar-close-btn2" style="flex: 1; padding: 12px; background: #e5e7eb; color: #374151; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">Close</button>
       </div>
     </div>
   `;
@@ -1403,7 +1598,6 @@ function showGrammarDiff(original, corrected, source = 'languagetool') {
     });
 
     dialog.querySelector('#ai-grammar-close-btn').addEventListener('click', () => dialog.remove());
-    dialog.querySelector('#ai-grammar-close-btn2').addEventListener('click', () => dialog.remove());
 
     document
         .getElementById('ai-copy-corrected')
@@ -1411,8 +1605,8 @@ function showGrammarDiff(original, corrected, source = 'languagetool') {
             try {
                 await navigator.clipboard.writeText(corrected);
                 const btn = document.getElementById('ai-copy-corrected');
-                btn.textContent = 'Copied!';
-                setTimeout(() => dialog.remove(), 1500);
+                btn.innerHTML = `${icon('check', { size: 15 })} Đã copy`;
+                setTimeout(() => dialog.remove(), 1200);
             } catch (error) {
                 console.error('[AI Translator] Failed to copy:', error);
             }
@@ -1423,7 +1617,7 @@ function showGrammarDiff(original, corrected, source = 'languagetool') {
             .getElementById('ai-deep-check')
             .addEventListener('click', async () => {
                 const btn = document.getElementById('ai-deep-check');
-                btn.textContent = 'Checking with AI...';
+                btn.innerHTML = `${icon('loader', { size: 15, className: 'lp-spin' })} Đang kiểm tra…`;
                 btn.disabled = true;
 
                 try {
@@ -1434,8 +1628,7 @@ function showGrammarDiff(original, corrected, source = 'languagetool') {
                     dialog.remove();
                     showGrammarDiff(original, result.data, result.source);
                 } catch (error) {
-                    btn.textContent = 'Failed: ' + error.message;
-                    btn.style.background = '#ef4444';
+                    btn.innerHTML = `${icon('alert-triangle', { size: 15 })} Lỗi: ${escapeHtml(error.message)}`;
                 }
             });
     }
@@ -1551,8 +1744,9 @@ function showGrammarIndicator(element, original, corrected, source) {
 
     const indicator = document.createElement('div');
     indicator.className = 'ai-grammar-indicator';
-    indicator.innerHTML = '✨'; // Changed from 📝 to ✨
-    indicator.title = 'AI Grammar Suggestion Available';
+    if (currentTheme !== 'light') indicator.classList.add('ai-theme-dark');
+    indicator.innerHTML = icon('sparkle', { size: 15 });
+    indicator.title = 'Có gợi ý ngữ pháp từ AI';
 
     // Position fixed so it stays anchored even when page is scrolled
     const rect = element.getBoundingClientRect();
@@ -1560,20 +1754,9 @@ function showGrammarIndicator(element, original, corrected, source) {
     Object.assign(indicator.style, {
         position: 'fixed',
         top: `${rect.top + 4}px`,
-        left: `${rect.right - 30}px`,
+        left: `${rect.right - 32}px`,
         cursor: 'pointer',
-        fontSize: '16px',
         zIndex: '2147483647',
-        animation: 'bounce 1s infinite',
-        background: 'white',
-        borderRadius: '50%',
-        boxShadow: '0 2px 5px rgba(0,0,0,0.2)',
-        width: '24px',
-        height: '24px',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        border: '1px solid #e5e7eb',
     });
 
     indicator.addEventListener('click', (e) => {
@@ -1692,10 +1875,10 @@ function showHoverTooltip(sentence, rect, data) {
     wordEl.style.display = 'none';
 
     if (data === null) {
-        transEl.innerHTML = '<span class="ai-hover-tooltip-loading">Đang dịch...</span>';
+        transEl.innerHTML = `<span class="ai-hover-tooltip-loading">${icon('loader', { size: 13, className: 'lp-spin' })} Đang dịch…</span>`;
     } else {
         const translation = data && typeof data === 'object' ? data.translation : String(data);
-        transEl.textContent = '✨ ' + escapeHtml(translation);
+        transEl.innerHTML = `${icon('sparkle', { size: 13 })} ${escapeHtml(translation)}`;
     }
 
     // Measure actual size before positioning (hidden off-screen)

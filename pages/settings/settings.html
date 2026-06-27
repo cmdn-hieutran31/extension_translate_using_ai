@@ -50,21 +50,26 @@
                 </div>
                 <div class="lp-card-body">
                     <div class="lp-form-group">
-                        <label for="apiKey">Gemini API Key</label>
+                        <label>Gemini API Keys</label>
+                        <div id="apiKeysList" class="lp-keys-list"></div>
                         <div class="lp-input-group">
                             <input
                                 type="password"
-                                id="apiKey"
+                                id="newApiKey"
                                 class="lp-input"
-                                placeholder="Nhập Gemini API key của bạn"
+                                placeholder="Dán Gemini API key rồi bấm Thêm"
                             />
-                            <button id="toggleApiKey" class="lp-icon-button" type="button" title="Hiện/Ẩn API key">
+                            <button id="toggleApiKey" class="lp-icon-button" type="button" title="Hiện/Ẩn key">
                                 <span data-icon="eye" data-icon-size="18"></span>
                             </button>
                         </div>
+                        <button id="addApiKey" class="lp-btn-secondary lp-btn-full" type="button">
+                            <span data-icon="plus" data-icon-size="16"></span>
+                            <span>Thêm key</span>
+                        </button>
                         <small class="lp-help-text">
-                            Lấy API key miễn phí tại
-                            <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>
+                            Thêm <strong>nhiều key</strong> để tự động xoay vòng: khi một key bị giới hạn (429) sẽ tự chuyển sang key khác — dịch nhanh và nhiều hơn. Lấy key miễn phí tại
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>.
                         </small>
                     </div>
 

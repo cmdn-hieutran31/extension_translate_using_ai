@@ -104,3 +104,7 @@ Defined in `manifest.json` under `commands`:
 - Spinner state on buttons during async calls: add `.loading` class, remove on completion
 - Source attribution shown on translation results: `'google_dict'`, `'mymemory'`, or `'ai'`
 - All CSS uses CSS custom properties (`--bg-color`, `--text-color`, etc.) for theming
+
+## Rules
+
+- Response in vietnamese
