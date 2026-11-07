@@ -6,6 +6,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const doneState = document.getElementById('doneState');
     const exerciseStage = document.getElementById('exerciseStage');
     const typeBadge = document.getElementById('typeBadge');
+    const typeHint = document.getElementById('typeHint');
+    const keyHints = document.getElementById('keyHints');
 
     const panels = {
         choice: document.getElementById('panelChoice'),
@@ -32,6 +34,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const fillSentence = document.getElementById('fillSentence');
     const fillHint = document.getElementById('fillHint');
+    const fillPattern = document.getElementById('fillPattern');
     const fillInput = document.getElementById('fillInput');
     const fillSubmit = document.getElementById('fillSubmit');
 
@@ -49,6 +52,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const matchWords = document.getElementById('matchWords');
     const matchTranslations = document.getElementById('matchTranslations');
+    const matchCount = document.getElementById('matchCount');
 
     const feedback = document.getElementById('feedback');
     const feedbackIcon = document.getElementById('feedbackIcon');
@@ -62,20 +66,34 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeBtn = document.getElementById('closeBtn');
     const backToGridBtn = document.getElementById('backToGridBtn');
     const doneBackBtn = document.getElementById('doneBackBtn');
-    const masteredText = document.getElementById('masteredText');
+    const correctText = document.getElementById('correctText');
+    const doneSub = document.getElementById('doneSub');
+    const missedBlock = document.getElementById('missedBlock');
     const mistakesText = document.getElementById('mistakesText');
     const accuracyText = document.getElementById('accuracyText');
     const reviewLog = document.getElementById('reviewLog');
+    const studyAllEmptyBtn = document.getElementById('studyAllEmptyBtn');
+    const studyAllDoneBtn = document.getElementById('studyAllDoneBtn');
 
     const TYPE_LABELS = {
-        choice: 'Trắc nghiệm',
-        reverse: 'Trắc nghiệm ngược',
-        type: 'Gõ bản dịch',
-        fill: 'Điền từ',
-        listen: 'Nghe',
-        scramble: 'Xếp chữ',
-        dictation: 'Chính tả',
-        match: 'Ghép cặp',
+        choice: 'Chọn nghĩa đúng',
+        reverse: 'Chọn từ đúng',
+        type: 'Gõ nghĩa',
+        fill: 'Điền vào chỗ trống',
+        listen: 'Nghe rồi chọn từ',
+        scramble: 'Xếp chữ cái thành từ',
+        dictation: 'Nghe rồi chép chính tả',
+        match: 'Nối từ với nghĩa',
+    };
+    const TYPE_HINTS = {
+        choice: 'Phím 1–4 · Space nghe',
+        reverse: 'Phím 1–4',
+        type: 'Enter để kiểm tra',
+        fill: 'Enter để kiểm tra',
+        listen: 'Space phát lại · 1–4 chọn',
+        scramble: 'Gõ phím hoặc bấm chữ · Enter kiểm tra',
+        dictation: 'Space phát lại · Enter kiểm tra',
+        match: '1–4 cột trái · A–D cột phải',
     };
 
     // Types whose expected answer is the source word (vs the translation).
@@ -92,6 +110,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let currentType = null;
     let answered = false;
     let busy = false;
+    let sessionStart = Date.now();
 
     // Match-exercise state (a single round reviews several cards at once).
     let matchMode = false;
@@ -127,8 +146,9 @@ document.addEventListener('DOMContentLoaded', () => {
         everWrong = new Set();
         mistakes = 0;
         sessionLog = [];
+        sessionStart = Date.now();
 
-        if (total === 0) { show('empty'); return; }
+        if (total === 0) { renderEmpty(); return; }
         nextExercise();
     }
 
@@ -137,6 +157,36 @@ document.addEventListener('DOMContentLoaded', () => {
         emptyState.hidden = state !== 'empty';
         doneState.hidden = state !== 'done';
         exerciseStage.hidden = state !== 'exercise';
+        keyHints.hidden = state !== 'exercise';
+    }
+
+    function setTypeLabel(type) {
+        typeBadge.textContent = TYPE_LABELS[type];
+        typeHint.textContent = TYPE_HINTS[type];
+    }
+
+    function fmtNext(d) {
+        const pad = (n) => String(n).padStart(2, '0');
+        const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        return d.toDateString() === new Date().toDateString()
+            ? `hôm nay lúc ${time}`
+            : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} lúc ${time}`;
+    }
+
+    // "Không có thẻ đến hạn" — offer the proactive review of every card ("Ôn trước").
+    function renderEmpty() {
+        const n = allCards.length;
+        const nowIso = new Date().toISOString();
+        const next = allCards.map(c => c.nextReviewAt).filter(t => t && t > nowIso).sort()[0];
+        document.getElementById('emptyTitle').textContent = n ? 'Không có thẻ đến hạn' : 'Chưa có thẻ nào';
+        document.getElementById('emptyDesc').textContent = !n
+            ? 'Lưu từ khi dịch để bắt đầu học.'
+            : 'Bạn đã ôn xong hôm nay.' + (next
+                ? ` Lần ôn tiếp theo: ${fmtNext(new Date(next))}.`
+                : '');
+        studyAllEmptyBtn.hidden = n === 0;
+        studyAllEmptyBtn.textContent = `Ôn trước ${n} thẻ`;
+        show('empty');
     }
 
     function showPanel(name) {
@@ -169,7 +219,7 @@ document.addEventListener('DOMContentLoaded', () => {
         feedback.classList.remove('correct', 'wrong');
         skipBtn.hidden = false;
 
-        typeBadge.textContent = TYPE_LABELS[currentType];
+        setTypeLabel(currentType);
 
         if (currentType === 'choice') renderChoice();
         else if (currentType === 'reverse') renderReverse();
@@ -192,38 +242,33 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderDone() {
-        masteredText.textContent = `${mastered.size} / ${total}`;
-        mistakesText.textContent = String(mistakes);
         const firstTry = total - everWrong.size;
+        correctText.textContent = String(firstTry);
+        mistakesText.textContent = String(everWrong.size);
         accuracyText.textContent = total === 0 ? '0%' : `${Math.round((firstTry / total) * 100)}%`;
+        const secs = Math.round((Date.now() - sessionStart) / 1000);
+        const time = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+        doneSub.textContent = `${total} thẻ · ${mistakes} lần sai · thời gian ${time}`;
         renderReviewLog();
         show('done');
     }
 
+    // Missed words (unique cards answered wrong at least once), each with a speak button.
     function renderReviewLog() {
         reviewLog.innerHTML = '';
-        if (sessionLog.length === 0) return;
-        const frag = document.createDocumentFragment();
-        sessionLog.forEach(entry => {
+        const seen = new Set();
+        const missed = sessionLog.filter(e => !e.isCorrect && !seen.has(e.card.id) && seen.add(e.card.id));
+        missedBlock.hidden = missed.length === 0;
+        missed.forEach(({ card }) => {
             const row = document.createElement('div');
-            row.className = `lp-study-review-row ${entry.isCorrect ? 'correct' : 'wrong'}`;
-            const userPart = (!entry.isCorrect && entry.userAnswer)
-                ? `<span class="user-ans">${escapeHtml(entry.userAnswer)}</span>`
-                : '';
-            const word = entry.card.word || '';
-            const trans = entry.card.translation || '';
-            row.innerHTML = `
-                <div class="lp-study-review-icon"><span data-icon="${entry.isCorrect ? 'check-circle' : 'x-circle'}" data-icon-size="18"></span></div>
-                <div class="lp-study-review-body">
-                    <div class="lp-study-review-word">${escapeHtml(word)} → ${escapeHtml(trans)}</div>
-                    <div class="lp-study-review-answer">${userPart}</div>
-                </div>
-                <div class="lp-study-review-type">${TYPE_LABELS[entry.type] || ''}</div>
-            `;
-            frag.appendChild(row);
+            row.className = 'st-missed-row';
+            row.innerHTML = `<span class="st-missed-word"></span><span class="st-missed-trans"></span>
+                <button class="btn btn--ghost btn--xs btn-icon" type="button" title="Nghe" aria-label="Nghe phát âm">${icon('volume-2', { size: 14 })}</button>`;
+            row.children[0].textContent = card.word || '';
+            row.children[1].textContent = card.translation || '';
+            row.querySelector('button').addEventListener('click', () => speak(card.word));
+            reviewLog.appendChild(row);
         });
-        reviewLog.appendChild(frag);
-        renderIcons(reviewLog);
     }
 
     // ---------- Multiple Choice ----------
@@ -253,9 +298,16 @@ document.addEventListener('DOMContentLoaded', () => {
         const word = currentCard.word || '';
         // Replace first occurrence case-insensitively with a styled blank
         const regex = new RegExp(escapeRegex(word), 'i');
-        const masked = example.replace(regex, '<span class="blank">_____</span>');
-        fillSentence.innerHTML = `"${masked}"`;
+        const masked = example.split(regex).map(escapeHtml).join('<span class="blank">_____</span>');
+        fillSentence.innerHTML = masked;
+        // The first blank becomes the inline answer input.
+        const blank = fillSentence.querySelector('.blank');
+        if (blank) blank.replaceWith(fillInput); else fillSentence.appendChild(fillInput);
+        fillInput.style.width = `${Math.max(word.length, 4) + 3}ch`;
         fillHint.innerHTML = `Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`;
+        fillPattern.textContent = word.length > 2
+            ? word[0] + ' ' + '_ '.repeat(word.length - 2) + word[word.length - 1]
+            : '';
         fillInput.value = '';
         fillInput.disabled = false;
         fillInput.classList.remove('correct', 'wrong');
@@ -270,7 +322,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const options = shuffle([currentCard.word, ...distractors]);
         renderChoiceButtons(listenGrid, options, currentCard.word);
         // Auto play after a tick
-        setTimeout(() => speak(currentCard.word), 200);
+        const word = currentCard.word; // capture: the session may end before the timer fires
+        setTimeout(() => speak(word), 200);
     }
 
     // ---------- Reverse Multiple Choice (translation → word) ----------
@@ -288,18 +341,37 @@ document.addEventListener('DOMContentLoaded', () => {
         const word = currentCard.word || '';
         scrambleTiles.innerHTML = '';
         scrambleLetters(word).forEach((ch) => {
-            const tile = document.createElement('span');
-            tile.className = 'lp-study-tile';
+            const tile = document.createElement('button');
+            tile.type = 'button';
+            tile.className = 'st-tile';
             tile.textContent = ch;
+            tile.setAttribute('aria-label', `Chữ ${ch}`);
+            tile.addEventListener('click', () => {
+                if (answered || tile.classList.contains('used')) return;
+                scrambleInput.value += ch;
+                syncTiles();
+                scrambleInput.focus();
+            });
             scrambleTiles.appendChild(tile);
         });
-        scrambleHint.innerHTML = `Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`;
+        scrambleHint.textContent = currentCard.translation || '—';
         scrambleInput.value = '';
         scrambleInput.disabled = false;
         scrambleInput.classList.remove('correct', 'wrong');
         scrambleSubmit.disabled = false;
         setTimeout(() => scrambleInput.focus(), 50);
     }
+
+    // Grey out tiles whose letters are already typed in the input.
+    function syncTiles() {
+        const left = scrambleInput.value.toLowerCase().split('');
+        scrambleTiles.querySelectorAll('.st-tile').forEach((t) => {
+            const i = left.indexOf(t.textContent.toLowerCase());
+            t.classList.toggle('used', i !== -1);
+            if (i !== -1) left.splice(i, 1);
+        });
+    }
+    scrambleInput.addEventListener('input', syncTiles);
 
     function scrambleLetters(word) {
         const chars = word.split('');
@@ -318,9 +390,10 @@ document.addEventListener('DOMContentLoaded', () => {
         dictationInput.disabled = false;
         dictationInput.classList.remove('correct', 'wrong');
         dictationSubmit.disabled = false;
+        const word = currentCard.word;
         setTimeout(() => {
             dictationInput.focus();
-            speak(currentCard.word);
+            speak(word);
         }, 150);
     }
 
@@ -348,7 +421,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Not enough distinct cards to make a meaningful round → fall back.
         if (matchCards.length < 2) {
             currentType = 'choice';
-            typeBadge.textContent = TYPE_LABELS.choice;
+            setTypeLabel('choice');
             renderChoice();
             return;
         }
@@ -364,17 +437,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
         matchWords.innerHTML = '';
         matchTranslations.innerHTML = '';
-        words.forEach((w) => matchWords.appendChild(buildMatchBtn(w, 'word')));
-        trans.forEach((t) => matchTranslations.appendChild(buildMatchBtn(t, 'trans')));
+        words.forEach((w, i) => matchWords.appendChild(buildMatchBtn(w, 'word', String(i + 1))));
+        trans.forEach((t, i) => matchTranslations.appendChild(buildMatchBtn(t, 'trans', 'ABCD'[i])));
+        updateMatchCount();
     }
 
-    function buildMatchBtn(item, side) {
+    function updateMatchCount() {
+        matchCount.textContent = `Đã nối ${matchCards.length - matchRemaining} / ${matchCards.length}`;
+    }
+
+    function buildMatchBtn(item, side, key) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'lp-study-match-btn';
+        btn.className = 'st-match-btn';
         btn.dataset.id = item.id;
         btn.dataset.side = side;
-        btn.textContent = item.text;
+        btn.innerHTML = `<span class="kbd">${key}</span><span class="st-option-text"></span><span class="st-mark st-mark--ok">${icon('check', { size: 16 })}</span>`;
+        btn.querySelector('.st-option-text').textContent = item.text;
         btn.addEventListener('click', () => onMatchClick(btn));
         return btn;
     }
@@ -409,6 +488,7 @@ document.addEventListener('DOMContentLoaded', () => {
             wordBtn.disabled = true;
             btn.disabled = true;
             matchRemaining--;
+            updateMatchCount();
             if (matchRemaining <= 0) onMatchDone(false);
         } else {
             // Penalise only the word the user committed to placing.
@@ -461,8 +541,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const allOk = correctCount === matchCards.length;
         feedback.classList.add(allOk ? 'correct' : 'wrong');
-        setIcon(feedbackIcon, allOk ? 'check-circle' : 'x-circle', { size: 38 });
-        feedbackTitle.textContent = allOk ? 'Tuyệt vời!' : 'Hoàn thành';
+        setIcon(feedbackIcon, allOk ? 'circle-check' : 'circle-x', { size: 20 });
+        feedbackTitle.textContent = allOk ? 'Chính xác!' : 'Chưa đúng hết';
         feedbackDetail.innerHTML = `Ghép đúng <b>${correctCount}/${matchCards.length}</b> cặp`;
         feedback.hidden = false;
         continueBtn.focus();
@@ -473,8 +553,9 @@ document.addEventListener('DOMContentLoaded', () => {
         options.forEach((opt, idx) => {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = 'lp-study-choice';
-            btn.innerHTML = `<span class="lp-study-choice-key">${idx + 1}</span><span>${escapeHtml(opt)}</span>`;
+            btn.className = 'st-option';
+            btn.innerHTML = `<span class="kbd">${idx + 1}</span><span class="st-option-text">${escapeHtml(opt)}</span>`
+                + `<span class="st-mark st-mark--ok">${icon('check', { size: 16 })}</span><span class="st-mark st-mark--bad">${icon('x', { size: 16 })}</span>`;
             btn.dataset.value = opt;
             btn.addEventListener('click', () => onChoicePicked(container, btn, opt, correctValue));
             container.appendChild(btn);
@@ -488,11 +569,11 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.classList.add(isCorrect ? 'correct' : 'wrong');
         // Reveal the right answer too if user was wrong
         if (!isCorrect) {
-            container.querySelectorAll('.lp-study-choice').forEach(b => {
+            container.querySelectorAll('.st-option').forEach(b => {
                 if (b.dataset.value === correctValue) b.classList.add('correct');
             });
         }
-        container.querySelectorAll('.lp-study-choice').forEach(b => b.disabled = true);
+        container.querySelectorAll('.st-option').forEach(b => b.disabled = true);
         finalize(isCorrect, value);
     }
 
@@ -508,10 +589,10 @@ document.addEventListener('DOMContentLoaded', () => {
     fillSubmit.addEventListener('click', () => submitText('fill'));
     scrambleSubmit.addEventListener('click', () => submitText('scramble'));
     dictationSubmit.addEventListener('click', () => submitText('dictation'));
-    typeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('type'); } });
-    fillInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('fill'); } });
-    scrambleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('scramble'); } });
-    dictationInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submitText('dictation'); } });
+    typeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submitText('type'); } });
+    fillInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submitText('fill'); } });
+    scrambleInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submitText('scramble'); } });
+    dictationInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submitText('dictation'); } });
 
     function submitText(kind) {
         if (answered) return;
@@ -529,17 +610,16 @@ document.addEventListener('DOMContentLoaded', () => {
     function finalize(isCorrect, userAnswer) {
         skipBtn.hidden = true;
         const correctAnswer = WORD_ANSWER_TYPES.has(currentType) ? currentCard.word : currentCard.translation;
-        const extra = WORD_ANSWER_TYPES.has(currentType)
-            ? `<br>Nghĩa: <b>${escapeHtml(currentCard.translation || '')}</b>`
-            : (currentCard.example ? `<br><i>"${escapeHtml(currentCard.example)}"</i>` : '');
+        const pair = `${escapeHtml(currentCard.word)} — ${escapeHtml(currentCard.translation)}`;
         feedback.classList.add(isCorrect ? 'correct' : 'wrong');
-        setIcon(feedbackIcon, isCorrect ? 'check-circle' : 'x-circle', { size: 38 });
+        setIcon(feedbackIcon, isCorrect ? 'circle-check' : 'circle-x', { size: 20 });
         feedbackTitle.textContent = isCorrect ? 'Chính xác!' : 'Chưa đúng';
         if (isCorrect) {
-            feedbackDetail.innerHTML = `<b>${escapeHtml(correctAnswer)}</b>${extra}`;
+            feedbackDetail.innerHTML = pair;
         } else {
-            const userPart = userAnswer ? `<span class="user-ans">${escapeHtml(userAnswer)}</span>` : '';
-            feedbackDetail.innerHTML = `${userPart}<b>${escapeHtml(correctAnswer)}</b>${extra}`;
+            const userPart = userAnswer ? `<s>${escapeHtml(userAnswer)}</s> · ` : '';
+            const meaning = WORD_ANSWER_TYPES.has(currentType) ? ` — ${escapeHtml(currentCard.translation)}` : '';
+            feedbackDetail.innerHTML = `${userPart}Đáp án đúng: <b>${escapeHtml(correctAnswer)}</b>${meaning}`;
         }
         feedback.hidden = false;
         continueBtn.focus();
@@ -584,7 +664,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const grid = gridFor(currentType);
         if (grid) {
             const expected = currentType === 'choice' ? currentCard.translation : currentCard.word;
-            grid.querySelectorAll('.lp-study-choice').forEach(b => {
+            grid.querySelectorAll('.st-option').forEach(b => {
                 if (b.dataset.value === expected) b.classList.add('correct');
                 b.disabled = true;
             });
@@ -604,41 +684,69 @@ document.addEventListener('DOMContentLoaded', () => {
         finalize(false, '');
     });
 
-    // Global keyboard shortcuts
+    // Global keyboard shortcuts: 1–4 choose (left column in match), A–D right column,
+    // Space play audio, Enter continue, Esc exit.
     document.addEventListener('keydown', (e) => {
-        if (e.repeat) return;
-        if (e.key === 'Escape') {
-            history.back();
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === 'Escape') { exitStudy(); return; }
+        if (exerciseStage.hidden) return;
+        const focusEl = document.activeElement;
+        const isTextInput = focusEl && (focusEl.tagName === 'INPUT' || focusEl.tagName === 'TEXTAREA') && !focusEl.disabled;
+        if (isTextInput) return; // typed answers own their keys (Enter is handled + stopped on the input)
+
+        if (e.key === ' ') {
+            e.preventDefault(); // don't activate the focused button
+            if (['choice', 'listen', 'dictation', 'type'].includes(currentType)) speak(currentCard?.word);
             return;
         }
-        if (!answered && gridFor(currentType)) {
-            if (e.key >= '1' && e.key <= '4') {
-                const btn = gridFor(currentType).querySelectorAll('.lp-study-choice')[Number(e.key) - 1];
-                if (btn) btn.click();
-            }
+        if (answered && e.key === 'Enter') {
+            e.preventDefault();
+            nextExercise();
+            return;
         }
-        if (answered && (e.key === 'Enter' || e.key === ' ')) {
-            const focusEl = document.activeElement;
-            const isTextInput = focusEl && (focusEl.tagName === 'INPUT' || focusEl.tagName === 'TEXTAREA');
-            if (!isTextInput || focusEl === continueBtn) {
-                e.preventDefault();
-                nextExercise();
-            }
+        if (!answered && gridFor(currentType) && e.key >= '1' && e.key <= '4') {
+            const btn = gridFor(currentType).querySelectorAll('.st-option')[Number(e.key) - 1];
+            if (btn) btn.click();
+        }
+        if (matchMode) {
+            const k = e.key.toUpperCase();
+            const btn = (k >= '1' && k <= '4') ? matchWords.children[Number(k) - 1]
+                : ('ABCD'.includes(k) && k.length === 1) ? matchTranslations.children['ABCD'.indexOf(k)]
+                : null;
+            if (btn) btn.click();
         }
     });
 
     // Audio
-    function speak(text) {
+    function speak(text, slow = false) {
         if (!window.speechSynthesis || !text) return;
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = 'en-US';
+        if (slow) u.rate = 0.6;
+        u.lang = detectSpeechLang(text);
+        // Prefer an installed voice for that language (exact match, then same base language).
+        const voices = window.speechSynthesis.getVoices();
+        const base = u.lang.split('-')[0];
+        const voice = voices.find(v => v.lang.replace('_', '-') === u.lang)
+            || voices.find(v => v.lang.toLowerCase().startsWith(base));
+        if (voice) u.voice = voice;
         window.speechSynthesis.speak(u);
+    }
+
+    // Script-based language guess (same ranges as content.js TTS fallback).
+    function detectSpeechLang(text) {
+        if (/[가-힣]/.test(text)) return 'ko-KR';
+        if (/[぀-ヿ]/.test(text)) return 'ja-JP';
+        if (/[一-鿿]/.test(text)) return 'zh-CN';
+        // Vietnamese-only letters (skip à/é/â/ã… which French/Portuguese share).
+        if (/[ăđơưĩũ\u1ea0-\u1ef9]/i.test(text)) return 'vi-VN';
+        return 'en-US';
     }
     choiceSpeak.addEventListener('click', (e) => { e.stopPropagation(); speak(currentCard?.word); });
     typeSpeak.addEventListener('click', (e) => { e.stopPropagation(); speak(currentCard?.word); });
     listenPlay.addEventListener('click', () => speak(currentCard?.word));
     dictationPlay.addEventListener('click', () => speak(currentCard?.word));
+    document.querySelectorAll('.st-slow').forEach(b => b.addEventListener('click', () => speak(currentCard?.word, true)));
 
     // Helpers
     function pickDistractors(card, field, count) {
@@ -698,41 +806,17 @@ document.addEventListener('DOMContentLoaded', () => {
         return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
-    closeBtn.addEventListener('click', () => {
+    function exitStudy() {
         chrome.tabs.create({ url: chrome.runtime.getURL('pages/flashcards/flashcards.html') });
         window.close();
-    });
-    [backToGridBtn, doneBackBtn].forEach(btn => btn?.addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/flashcards/flashcards.html') });
-        window.close();
-    }));
+    }
+    [closeBtn, backToGridBtn, doneBackBtn].forEach(btn => btn.addEventListener('click', exitStudy));
 
-    // "Ôn lại tất cả" — restart a session with every card, ignoring the schedule.
-    const studyAllEmptyBtn = document.getElementById('studyAllEmptyBtn');
-    const studyAllDoneBtn = document.getElementById('studyAllDoneBtn');
-    [studyAllEmptyBtn, studyAllDoneBtn].forEach(btn => btn?.addEventListener('click', () => {
-        if (allCards.length === 0) { show('empty'); return; }
+    // "Ôn trước" / "Học tiếp" — restart a session with every card, ignoring the schedule.
+    [studyAllEmptyBtn, studyAllDoneBtn].forEach(btn => btn.addEventListener('click', () => {
+        if (allCards.length === 0) { renderEmpty(); return; }
         startSession(true);
     }));
 
-    // ========== Theme ==========
-    const themeToggleBtn = document.getElementById('themeToggleBtn');
-    const themeIcon = document.getElementById('themeIcon');
-    function applyTheme(theme) {
-        if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
-        else document.documentElement.removeAttribute('data-theme');
-        setIcon(themeIcon, theme === 'dark' ? 'sun' : 'moon', { size: 16 });
-    }
-    chrome.storage.local.get(['globalTheme'], (data) => {
-        applyTheme(data.globalTheme || 'light');
-    });
-    themeToggleBtn.addEventListener('click', () => {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        const newTheme = isDark ? 'light' : 'dark';
-        chrome.storage.local.set({ globalTheme: newTheme });
-        applyTheme(newTheme);
-    });
-    chrome.storage.onChanged.addListener((changes) => {
-        if (changes.globalTheme) applyTheme(changes.globalTheme.newValue);
-    });
+    lpInitTheme(document.getElementById('themeToggleBtn'));
 });

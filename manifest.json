@@ -10,7 +10,9 @@
     "contextMenus",
     "scripting",
     "alarms",
-    "notifications"
+    "notifications",
+    "sidePanel",
+    "offscreen"
   ],
   "host_permissions": [
     "https://generativelanguage.googleapis.com/*",
@@ -43,10 +45,13 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["assets/icons/*.png", "pages/settings/settings.html", "pages/history/history.html", "pages/flashcards/flashcards.html", "pages/flashcards/study.html"],
+      "resources": ["assets/icons/*.png", "shared/tokens.css", "shared/components.css", "pages/settings/settings.html", "pages/history/history.html", "pages/flashcards/flashcards.html", "pages/flashcards/study.html"],
       "matches": ["<all_urls>"]
     }
   ],
+  "side_panel": {
+    "default_path": "pages/popup/popup.html"
+  },
   "background": {
     "service_worker": "src/background.js"
   },

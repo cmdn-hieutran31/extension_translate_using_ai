@@ -3,151 +3,119 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Lingo — AI Translator</title>
-        <link rel="stylesheet" href="../../shared/theme.css" />
+        <title>Lingo</title>
+        <link rel="stylesheet" href="../../shared/tokens.css" />
+        <link rel="stylesheet" href="../../shared/components.css" />
         <link rel="stylesheet" href="popup.css" />
     </head>
-    <body>
-        <div class="lp-app" id="lpApp">
-            <header class="lp-header">
-                <div class="lp-logo">
-                    <div class="lp-logo-mark">
-                        <span data-icon="languages" data-icon-size="18" data-icon-class="lp-logo-icon"></span>
-                    </div>
-                    <div class="lp-logo-text">
-                        <div class="lp-logo-title">Lingo</div>
-                        <div class="lp-logo-subtitle">AI Translator</div>
-                    </div>
+    <body class="lp-base">
+        <div class="pp-app">
+            <header class="pp-header">
+                <div class="pp-logo">
+                    <span class="pp-logo-mark" data-icon="languages" data-icon-size="13"></span>
+                    <span class="pp-logo-name">Lingo</span>
                 </div>
-                <button class="lp-theme-toggle" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối">
-                    <span id="themeIcon" data-icon="moon" data-icon-size="16"></span>
+                <div class="pp-spacer"></div>
+                <button class="btn btn--ghost btn-icon" id="openSidePanelBtn" type="button" title="Mở Side Panel" aria-label="Mở Side Panel">
+                    <span data-icon="panel-right" data-icon-size="15"></span>
+                </button>
+                <button class="btn btn--ghost btn-icon" id="themeToggleBtn" type="button" title="Đổi sáng/tối" aria-label="Đổi sáng/tối">
+                    <span data-icon="sun-moon" data-icon-size="15"></span>
                 </button>
             </header>
 
-            <main class="lp-body" id="lpBody">
-                <!-- Banner thiếu API key -->
-                <div class="lp-banner" id="apiKeyBanner" style="display: none">
-                    <span class="lp-banner-icon" data-icon="alert-triangle" data-icon-size="18"></span>
-                    <div class="lp-banner-text">
-                        <div class="lp-banner-title">Chưa có API key</div>
-                        <div class="lp-banner-sub">Thêm key để bật dịch &amp; kiểm tra bằng AI.</div>
-                    </div>
-                    <button class="lp-banner-btn" id="openSettingsFromBanner" type="button">
-                        <span data-icon="key-round" data-icon-size="14"></span>
-                        Mở Settings
+            <div class="banner pp-banner" id="apiKeyBanner" hidden>
+                <span data-icon="key-round" data-icon-size="16"></span>
+                <div class="pp-banner-body">
+                    <div class="banner-title">Chưa có Gemini API key</div>
+                    <div class="banner-desc">Thêm key để dịch bằng AI và kiểm tra sâu.</div>
+                </div>
+                <button class="btn btn--secondary btn--sm" id="openSettingsFromBanner" type="button">Mở Cài đặt</button>
+            </div>
+
+            <div class="pp-tabs">
+                <div class="seg seg--block" role="tablist" aria-label="Chế độ" id="tabList">
+                    <button class="seg-item" role="tab" type="button" id="tab-translate" data-tab="translate" aria-controls="pp-main" aria-selected="true">
+                        <span data-icon="languages" data-icon-size="14"></span>Dịch
+                    </button>
+                    <button class="seg-item" role="tab" type="button" id="tab-grammar" data-tab="grammar" aria-controls="pp-main" aria-selected="false" tabindex="-1">
+                        <span data-icon="spell-check" data-icon-size="14"></span>Ngữ pháp
+                    </button>
+                    <button class="seg-item" role="tab" type="button" id="tab-image" data-tab="image" aria-controls="pp-main" aria-selected="false" tabindex="-1">
+                        <span data-icon="image" data-icon-size="14"></span>Ảnh
                     </button>
                 </div>
+            </div>
 
-                <!-- Source card -->
-                <div class="lp-card lp-source-card">
-                    <textarea
-                        id="sourceText"
-                        class="lp-source-textarea"
-                        rows="5"
-                        placeholder="Dán hoặc gõ văn bản cần dịch…"
-                    ></textarea>
-                    <div class="lp-source-toolbar">
-                        <span class="lp-char-count" id="charCount">Trống</span>
-                        <div class="lp-icon-actions">
-                            <button class="lp-icon-btn" id="speakSourceBtn" type="button" title="Nghe">
-                                <span data-icon="volume" data-icon-size="18"></span>
+            <main class="pp-main" id="pp-main" role="tabpanel">
+                <!-- Dịch + Ngữ pháp share the input -->
+                <div class="pp-langs" id="langRow">
+                    <select class="select" id="sourceLang" aria-label="Ngôn ngữ nguồn">
+                        <option value="auto">Tự nhận diện</option>
+                    </select>
+                    <button class="btn btn--ghost btn--sm btn-icon pp-swap" type="button" disabled title="Đảo chiều" aria-label="Đảo chiều">
+                        <span data-icon="arrow-right-left" data-icon-size="14"></span>
+                    </button>
+                    <select class="select" id="targetLang" aria-label="Ngôn ngữ đích">
+                        <option value="vi">Tiếng Việt</option>
+                        <option value="en">Tiếng Anh</option>
+                        <option value="ja">Tiếng Nhật</option>
+                        <option value="ko">Tiếng Hàn</option>
+                        <option value="zh">Tiếng Trung</option>
+                        <option value="fr">Tiếng Pháp</option>
+                        <option value="de">Tiếng Đức</option>
+                        <option value="es">Tiếng Tây Ban Nha</option>
+                        <option value="it">Tiếng Ý</option>
+                        <option value="pt">Tiếng Bồ Đào Nha</option>
+                        <option value="ru">Tiếng Nga</option>
+                        <option value="ar">Tiếng Ả Rập</option>
+                        <option value="hi">Tiếng Hindi</option>
+                    </select>
+                </div>
+
+                <div class="pp-input" id="inputCard">
+                    <textarea id="sourceText" maxlength="5000" placeholder="Nhập hoặc dán văn bản…" aria-label="Văn bản cần dịch" autofocus></textarea>
+                    <div class="pp-input-bar">
+                        <span class="pp-count" id="charCount">0 / 5000</span>
+                        <div class="pp-input-actions">
+                            <button class="btn btn--ghost btn--xs btn-icon" id="speakSourceBtn" type="button" title="Nghe" aria-label="Nghe">
+                                <span data-icon="volume-2" data-icon-size="14"></span>
                             </button>
-                            <button class="lp-icon-btn" id="clearBtn" type="button" title="Xóa">
-                                <span data-icon="trash" data-icon-size="18"></span>
-                            </button>
-                            <button class="lp-icon-btn" id="ocrToggleBtn" type="button" title="Ảnh / OCR">
-                                <span data-icon="image" data-icon-size="18"></span>
+                            <button class="btn btn--ghost btn--xs btn-icon" id="clearBtn" type="button" title="Xoá (Esc)" aria-label="Xoá">
+                                <span data-icon="x" data-icon-size="14"></span>
                             </button>
                         </div>
                     </div>
                 </div>
 
-                <!-- OCR inline panel (idle / loading / done — rendered by popup.js) -->
-                <div class="lp-ocr-panel lp-rise" id="ocrPanel" style="display: none"></div>
+                <button class="btn btn--primary btn--block pp-primary" id="mainBtn" type="button">
+                    <span id="mainBtnLabel">Dịch</span>
+                    <span class="pp-kbds" aria-hidden="true"><span class="kbd" id="modKey">⌘</span><span class="kbd">↵</span></span>
+                </button>
 
-                <!-- Tabs -->
-                <div class="lp-tabs" id="lpTabs" role="tablist">
-                    <button class="lp-tab active" data-tab="translate" type="button" role="tab">
-                        <span data-icon="languages" data-icon-size="16"></span>
-                        <span>Dịch</span>
-                    </button>
-                    <button class="lp-tab" data-tab="grammar" type="button" role="tab">
-                        <span data-icon="check" data-icon-size="16"></span>
-                        <span>Ngữ pháp</span>
-                    </button>
-                </div>
-
-                <!-- Tab: Dịch -->
-                <div class="lp-action-row" id="translateAction">
-                    <div class="lp-lang-select">
-                        <span data-icon="globe" data-icon-size="16"></span>
-                        <select id="targetLang">
-                            <option value="en">English</option>
-                            <option value="vi">Vietnamese</option>
-                            <option value="es">Spanish</option>
-                            <option value="fr">French</option>
-                            <option value="de">German</option>
-                            <option value="it">Italian</option>
-                            <option value="pt">Portuguese</option>
-                            <option value="ru">Russian</option>
-                            <option value="ja">Japanese</option>
-                            <option value="ko">Korean</option>
-                            <option value="zh">Chinese</option>
-                            <option value="ar">Arabic</option>
-                            <option value="hi">Hindi</option>
-                        </select>
-                        <span class="lp-lang-chevron" data-icon="chevron-down" data-icon-size="15"></span>
-                    </div>
-                    <button class="lp-btn-primary" id="translateBtn" type="button">
-                        <span class="lp-btn-icon" data-icon="languages" data-icon-size="16"></span>
-                        <span class="lp-btn-label">Dịch</span>
-                    </button>
-                </div>
-
-                <div class="lp-card lp-result-card lp-rise" id="translateResultCard" style="display: none"></div>
-
-                <!-- Tab: Ngữ pháp -->
-                <div class="lp-action-row" id="grammarAction" style="display: none">
-                    <button class="lp-btn-primary lp-btn-full" id="grammarBtn" type="button">
-                        <span class="lp-btn-icon" data-icon="check" data-icon-size="16"></span>
-                        <span class="lp-btn-label">Kiểm tra ngữ pháp</span>
-                    </button>
-                </div>
-
-                <div class="lp-card lp-result-card lp-rise" id="grammarResultCard" style="display: none"></div>
+                <div class="pp-result" id="translateResult" aria-live="polite"></div>
+                <div class="pp-result" id="grammarResult" aria-live="polite" hidden></div>
+                <div class="pp-result pp-image" id="imagePanel" aria-live="polite" hidden></div>
             </main>
 
-            <footer class="lp-footer">
-                <nav class="lp-footer-nav">
-                    <button class="lp-footer-nav-btn" id="openSettingsBtn" type="button" title="Settings">
-                        <span data-icon="settings" data-icon-size="20"></span>
-                        <span class="lp-footer-nav-label">Settings</span>
-                    </button>
-                    <button class="lp-footer-nav-btn" id="openFlashcardsBtn" type="button" title="Flashcards">
-                        <span data-icon="layers" data-icon-size="20"></span>
-                        <span class="lp-footer-nav-label">Flashcards</span>
-                    </button>
-                    <button class="lp-footer-nav-btn" id="openHistoryBtn" type="button" title="History">
-                        <span data-icon="clock" data-icon-size="20"></span>
-                        <span class="lp-footer-nav-label">History</span>
-                    </button>
-                </nav>
-                <span class="lp-model-badge" id="activeModelBadge" title="AI Model đang dùng — click để đổi">
-                    <span data-icon="zap" data-icon-size="12" data-icon-fill="currentColor"></span>
-                    <span id="activeModelName">--</span>
-                </span>
+            <footer class="pp-foot">
+                <button class="pp-foot-btn" id="openFlashcardsBtn" type="button">
+                    <span data-icon="layers" data-icon-size="14"></span>Thẻ từ<span class="badge-count" id="dueBadge" hidden></span>
+                </button>
+                <button class="pp-foot-btn" id="openHistoryBtn" type="button">
+                    <span data-icon="history" data-icon-size="14"></span>Lịch sử
+                </button>
+                <button class="pp-foot-btn" id="openSettingsBtn" type="button">
+                    <span data-icon="settings" data-icon-size="14"></span>Cài đặt
+                </button>
+                <div class="pp-spacer"></div>
+                <button class="pp-model" id="activeModelName" type="button" title="Đổi model trong Cài đặt">Gemini</button>
             </footer>
         </div>
-
-        <!-- Hidden file input used by the OCR panel -->
-        <input
-            type="file"
-            id="imageInput"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            style="display: none"
-        />
+        <input type="file" id="imageInput" accept="image/*" hidden />
 
         <script src="../../shared/icons.js"></script>
+        <script src="../../shared/ui.js"></script>
         <script src="popup.js"></script>
     </body>
 </html>

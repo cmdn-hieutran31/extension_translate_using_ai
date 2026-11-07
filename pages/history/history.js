@@ -1,41 +1,43 @@
 document.addEventListener('DOMContentLoaded', () => {
     renderIcons();
+    lpInitTheme(document.getElementById('themeToggleBtn'));
 
-    const historyCountEl = document.getElementById('historyCount');
-    const loadingState = document.getElementById('loadingState');
-    const emptyState = document.getElementById('emptyState');
-    const noResultsState = document.getElementById('noResultsState');
-    const historyList = document.getElementById('historyList');
-    const clearAllBtn = document.getElementById('clearAllBtn');
-    const toolbar = document.getElementById('toolbar');
-    const searchInput = document.getElementById('searchInput');
-    const searchClear = document.getElementById('searchClear');
-    const pagination = document.getElementById('pagination');
-    const prevPageBtn = document.getElementById('prevPageBtn');
-    const nextPageBtn = document.getElementById('nextPageBtn');
-    const pageIndicator = document.getElementById('pageIndicator');
-    const toastEl = document.getElementById('toast');
-    const toastMessageEl = document.getElementById('toast-message');
+    const $ = (id) => document.getElementById(id);
+    const loadingState = $('loadingState');
+    const emptyState = $('emptyState');
+    const noResultsState = $('noResultsState');
+    const historyList = $('historyList');
+    const searchInput = $('searchInput');
+    const pagination = $('pagination');
+    const pageInfo = $('pageInfo');
+    const pageNav = $('pageNav');
+    const clearAllBtn = $('clearAllBtn');
+    const exportBtn = $('exportBtn');
+    const menu = $('menu');
 
     const PAGE_SIZE = 30;
+    // source → [icon, label]; filter "Google" = google_dict.
+    const SOURCES = {
+        google_dict: ['globe', 'Google'],
+        chrome: ['cpu', 'Chrome'],
+        mymemory: ['database', 'MyMemory'],
+        ai: ['sparkles', 'Gemini AI'],
+    };
 
     let allEntries = [];
     let filteredEntries = [];
     let currentPage = 1;
     let searchDebounceTimer = null;
     let currentSourceFilter = 'all';
-    let toastTimer = null;
+
+    const showToast = (message, type = 'success') => lpToast(message, { type });
 
     loadHistory();
 
     function loadHistory() {
         showState('loading');
         chrome.runtime.sendMessage({ action: 'getHistory' }, (response) => {
-            if (response && response.success) {
-                allEntries = response.data || [];
-            } else {
-                allEntries = [];
-            }
+            allEntries = response && response.success ? response.data || [] : [];
             currentPage = 1;
             applyFilterAndRender();
         });
@@ -48,83 +50,96 @@ document.addEventListener('DOMContentLoaded', () => {
         if (currentSourceFilter !== 'all') {
             base = base.filter((e) => (e.source || 'unknown') === currentSourceFilter);
         }
-
-        if (!query) {
-            filteredEntries = base;
-        } else {
-            filteredEntries = base.filter((e) => {
-                const orig = (e.originalText || '').toLowerCase();
-                const trans = (e.translation || '').toLowerCase();
-                const host = getHostname(e.pageUrl).toLowerCase();
-                return orig.includes(query) || trans.includes(query) || host.includes(query);
-            });
-        }
+        filteredEntries = !query
+            ? base
+            : base.filter((e) =>
+                  [e.originalText, e.translation, getHostname(e.pageUrl)].some((s) => (s || '').toLowerCase().includes(query))
+              );
 
         const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE));
-        if (currentPage > totalPages) currentPage = totalPages;
-        if (currentPage < 1) currentPage = 1;
+        currentPage = Math.min(Math.max(currentPage, 1), totalPages);
 
-        updateCountBadge();
+        const isEmpty = allEntries.length === 0;
+        searchInput.disabled = isEmpty && !searchInput.value;
+        exportBtn.disabled = isEmpty;
+        clearAllBtn.disabled = isEmpty;
 
-        if (allEntries.length === 0) {
-            toolbar.style.display = 'none';
-            pagination.style.display = 'none';
-            showState('empty');
-            return;
+        if (isEmpty) {
+            pagination.hidden = true;
+            return showState('empty');
         }
-
-        toolbar.style.display = 'flex';
-
         if (filteredEntries.length === 0) {
-            pagination.style.display = 'none';
-            showState('noResults');
-            return;
+            pagination.hidden = true;
+            return showState('noResults');
         }
 
         const start = (currentPage - 1) * PAGE_SIZE;
         const pageItems = filteredEntries.slice(start, start + PAGE_SIZE);
         renderHistoryItems(pageItems);
 
-        // Pagination UI — always show when there's data
-        pagination.style.display = 'flex';
-        pageIndicator.textContent = `Page ${currentPage} / ${totalPages}`;
-        prevPageBtn.disabled = currentPage === 1;
-        nextPageBtn.disabled = currentPage === totalPages;
+        pagination.hidden = false;
+        const shown = filteredEntries.length;
+        pageInfo.textContent =
+            `Hiển thị ${start + 1}–${start + pageItems.length} trong ${shown} mục` +
+            (shown !== allEntries.length ? ` (lọc từ ${allEntries.length})` : '');
+        renderPageNav(totalPages);
     }
 
-    function updateCountBadge() {
-        const total = allEntries.length;
-        const shown = filteredEntries.length;
-        if (shown !== total) {
-            historyCountEl.textContent = `${shown} of ${total}`;
-        } else {
-            historyCountEl.textContent = `${total} entr${total !== 1 ? 'ies' : 'y'}`;
+    // 1 … 4 5 6 … 27
+    function renderPageNav(totalPages) {
+        pageNav.innerHTML = '';
+        const span = currentPage === 1 || currentPage === totalPages ? 2 : 1;
+        const pageBtn = (label, page, { iconName, current, disabled } = {}) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `btn btn--sm ${current ? 'btn--secondary' : 'btn--ghost'}${iconName ? ' btn-icon' : ''}`;
+            if (iconName) {
+                b.innerHTML = icon(iconName, { size: 14 });
+                b.setAttribute('aria-label', label);
+            } else {
+                b.textContent = label;
+                b.setAttribute('aria-label', `Trang ${label}`);
+            }
+            if (current) b.setAttribute('aria-current', 'page');
+            b.disabled = !!disabled;
+            b.addEventListener('click', () => goToPage(page));
+            pageNav.appendChild(b);
+        };
+        pageBtn('Trang trước', currentPage - 1, { iconName: 'chevron-left', disabled: currentPage === 1 });
+        let gap = false;
+        for (let i = 1; i <= totalPages; i++) {
+            if (i === 1 || i === totalPages || Math.abs(i - currentPage) <= span) {
+                pageBtn(String(i), i, { current: i === currentPage });
+                gap = false;
+            } else if (!gap) {
+                const dots = document.createElement('span');
+                dots.className = 'pagination-info';
+                dots.textContent = '…';
+                pageNav.appendChild(dots);
+                gap = true;
+            }
         }
+        pageBtn('Trang sau', currentPage + 1, { iconName: 'chevron-right', disabled: currentPage === totalPages });
+    }
+
+    function goToPage(page) {
+        currentPage = page;
+        applyFilterAndRender();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     function renderHistoryItems(items) {
         historyList.innerHTML = '';
-
-        const groups = groupByDate(items);
         const fragment = document.createDocumentFragment();
 
-        groups.forEach(({ label, items }) => {
-            const groupEl = document.createElement('div');
-            groupEl.className = 'lp-hist-group';
-
-            const labelEl = document.createElement('div');
-            labelEl.className = 'lp-hist-group-label';
-            labelEl.textContent = label;
-
-            const entriesEl = document.createElement('div');
-            entriesEl.className = 'lp-hist-group-entries';
-
-            items.forEach(entry => {
-                entriesEl.appendChild(buildEntryEl(entry));
-            });
-
-            groupEl.appendChild(labelEl);
-            groupEl.appendChild(entriesEl);
+        groupByDate(items).forEach(({ label, items }) => {
+            const groupEl = document.createElement('section');
+            groupEl.className = 'hist-group';
+            groupEl.innerHTML = '<h2 class="label-caps hist-group-label"><span></span><span class="hist-group-count"></span></h2><div class="card hist-group-rows" role="list"></div>';
+            groupEl.querySelector('.hist-group-label span').textContent = label;
+            groupEl.querySelector('.hist-group-count').textContent = items.length;
+            const rows = groupEl.querySelector('.hist-group-rows');
+            items.forEach((entry) => rows.appendChild(buildEntryEl(entry)));
             fragment.appendChild(groupEl);
         });
 
@@ -134,85 +149,113 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function buildEntryEl(entry) {
         const el = document.createElement('div');
-        el.className = 'lp-hist-entry';
+        el.className = 'hist-row';
+        el.setAttribute('role', 'listitem');
         el.dataset.id = entry.id;
 
-        const isLong = (entry.originalText || '').length > 80 || (entry.translation || '').length > 80;
-        const badgeClass = getBadgeClass(entry.source);
-        const badgeLabel = getBadgeLabel(entry.source);
-        const timeStr = formatTime(entry.translatedAt);
-        const hostname = getHostname(entry.pageUrl);
-        const originalTrunc = truncate(entry.originalText, 80);
-        const translationTrunc = truncate(entry.translation, 80);
-
+        const [srcIcon, srcLabel] = SOURCES[entry.source] || ['', entry.source || 'Không rõ'];
+        const act = (name, label) =>
+            `<button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="${name}" aria-label="${label}" title="${label}">`;
         el.innerHTML = `
-            <div class="lp-hist-entry-body">
-                <div class="lp-hist-entry-original" data-full="${escapeHtml(entry.originalText || '')}" data-short="${escapeHtml(originalTrunc)}">${escapeHtml(originalTrunc)}</div>
-                <div class="lp-hist-entry-translation" data-full="→ ${escapeHtml(entry.translation || '')}" data-short="→ ${escapeHtml(translationTrunc)}">→ ${escapeHtml(translationTrunc)}</div>
-                <div class="lp-hist-entry-meta">
-                    <span class="lp-badge ${badgeClass}">${badgeLabel}</span>
-                    ${hostname ? `<span class="lp-hist-entry-url" title="${escapeHtml(entry.pageUrl)}"><span data-icon="globe" data-icon-size="12"></span>${escapeHtml(hostname)}</span>` : ''}
-                    <span class="lp-hist-entry-time">${timeStr}</span>
-                    ${isLong ? '<span class="lp-hist-entry-hint">Click to expand</span>' : ''}
-                </div>
+            <div class="hist-orig"></div>
+            <div class="hist-trans"></div>
+            <div class="hist-meta">
+                <span class="badge-src${entry.source === 'ai' ? ' badge-src--ai' : ''}">${srcIcon ? icon(srcIcon, { size: 12 }) : ''}<span></span></span>
+                <span class="hist-domain"></span>
+                <span class="hist-time mono"></span>
             </div>
-            <button class="lp-hist-entry-delete" type="button" title="Xoá"><span data-icon="trash" data-icon-size="15"></span></button>
-        `;
+            <div class="hist-row-actions">
+                ${act('copy', 'Sao chép bản dịch')}${icon('copy', { size: 14 })}</button>
+                ${act('save', 'Lưu thành thẻ từ')}${icon('bookmark-plus', { size: 14 })}</button>
+                ${act('delete', 'Xoá khỏi lịch sử')}${icon('trash-2', { size: 14 })}</button>
+                ${act('more', 'Thao tác')}${icon('ellipsis', { size: 14 })}</button>
+            </div>`;
 
-        renderIcons(el);
+        // Untrusted text → textContent only.
+        const orig = el.querySelector('.hist-orig');
+        const trans = el.querySelector('.hist-trans');
+        orig.textContent = orig.title = entry.originalText || '';
+        trans.textContent = trans.title = entry.translation || '';
+        el.querySelector('.badge-src span').textContent = srcLabel;
+        const domain = el.querySelector('.hist-domain');
+        domain.textContent = getHostname(entry.pageUrl).replace(/^www\./, '');
+        domain.title = entry.pageUrl || '';
+        el.querySelector('.hist-time').textContent = formatTime(entry.translatedAt);
 
-        if (isLong) {
-            el.style.cursor = 'pointer';
-            el.addEventListener('click', (e) => {
-                if (e.target.closest('.lp-hist-entry-delete')) return;
-                const expanded = el.classList.toggle('expanded');
-                const origEl = el.querySelector('.lp-hist-entry-original');
-                const transEl = el.querySelector('.lp-hist-entry-translation');
-                const hint = el.querySelector('.lp-hist-entry-hint');
-                origEl.textContent = expanded ? origEl.dataset.full : origEl.dataset.short;
-                transEl.textContent = expanded ? transEl.dataset.full : transEl.dataset.short;
-                if (hint) hint.textContent = expanded ? 'Click to collapse' : 'Click to expand';
-            });
-        }
+        // Click the text to expand / collapse long entries.
+        el.addEventListener('click', (e) => {
+            if (e.target.closest('button') || getSelection().toString()) return;
+            el.classList.toggle('is-expanded');
+        });
 
-        el.querySelector('.lp-hist-entry-delete').addEventListener('click', (e) => {
-            e.stopPropagation();
-            deleteEntry(entry.id, el);
+        const actions = {
+            copy: () => copyTranslation(entry),
+            save: () => saveAsFlashcard(entry),
+            delete: () => deleteEntry(entry.id, el),
+        };
+        el.querySelector('.hist-row-actions').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-act]');
+            if (!btn) return;
+            if (btn.dataset.act !== 'more') return actions[btn.dataset.act]();
+            openMenu(btn, [
+                { label: 'Sao chép bản dịch', icon: 'copy', onClick: actions.copy },
+                { label: 'Lưu thành thẻ từ', icon: 'bookmark-plus', onClick: actions.save },
+                { label: 'Xoá', icon: 'trash-2', danger: true, onClick: actions.delete },
+            ]);
         });
 
         return el;
     }
 
-    function deleteEntry(id, el) {
-        chrome.runtime.sendMessage({ action: 'deleteHistoryEntry', id }, (response) => {
-            if (!response || !response.success) return;
-            allEntries = allEntries.filter(e => e.id !== id);
-            el.style.transition = 'all 0.25s ease';
-            el.style.opacity = '0';
-            el.style.transform = 'translateX(20px)';
-            setTimeout(() => {
-                applyFilterAndRender();
-                showToast('Đã xoá khỏi lịch sử');
-            }, 250);
+    function copyTranslation(entry) {
+        navigator.clipboard.writeText(entry.translation || '').then(
+            () => showToast('Đã sao chép bản dịch'),
+            () => showToast('Không sao chép được', 'error')
+        );
+    }
+
+    function saveAsFlashcard(entry) {
+        const data = { word: entry.originalText, translation: entry.translation, context: entry.pageUrl };
+        chrome.runtime.sendMessage({ action: 'saveFlashcard', data }, (response) => {
+            if (response && response.success) lpToast('Đã lưu thẻ từ', { desc: entry.originalText });
+            else showToast(`Lưu thẻ thất bại: ${response ? response.error : 'lỗi không xác định'}`, 'error');
         });
     }
 
-    clearAllBtn.addEventListener('click', () => {
-        if (allEntries.length === 0) return;
-        if (!confirm('Xoá toàn bộ lịch sử dịch?')) return;
-        chrome.runtime.sendMessage({ action: 'clearHistory' }, (response) => {
-            if (response && response.success) {
-                allEntries = [];
-                currentPage = 1;
+    function deleteEntry(id, el) {
+        chrome.runtime.sendMessage({ action: 'deleteHistoryEntry', id }, (response) => {
+            if (!response || !response.success) return showToast('Xoá thất bại', 'error');
+            allEntries = allEntries.filter((e) => e.id !== id);
+            el.classList.add('is-removing');
+            setTimeout(() => {
                 applyFilterAndRender();
-                showToast('Đã xoá toàn bộ lịch sử');
-            }
+                showToast('Đã xoá khỏi lịch sử');
+            }, 180);
         });
-    });
+    }
 
-    // Search input
+    function confirmClearAll() {
+        if (allEntries.length === 0) return;
+        lpToast(`Xoá toàn bộ ${allEntries.length} mục lịch sử?`, {
+            type: 'info',
+            desc: 'Không thể hoàn tác.',
+            duration: 8000,
+            action: { label: 'Xoá tất cả', onClick: clearAll },
+        });
+    }
+
+    function clearAll() {
+        chrome.runtime.sendMessage({ action: 'clearHistory' }, (response) => {
+            if (!response || !response.success) return showToast('Xoá thất bại', 'error');
+            allEntries = [];
+            currentPage = 1;
+            applyFilterAndRender();
+            showToast('Đã xoá toàn bộ lịch sử');
+        });
+    }
+    clearAllBtn.addEventListener('click', confirmClearAll);
+
     searchInput.addEventListener('input', () => {
-        searchClear.style.display = searchInput.value ? 'flex' : 'none';
         clearTimeout(searchDebounceTimer);
         searchDebounceTimer = setTimeout(() => {
             currentPage = 1;
@@ -220,44 +263,68 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 200);
     });
 
-    searchClear.addEventListener('click', () => {
-        searchInput.value = '';
-        searchClear.style.display = 'none';
-        currentPage = 1;
-        applyFilterAndRender();
-        searchInput.focus();
-    });
-
-    // Cross-nav buttons
-    document.getElementById('openFlashcardsBtn').addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/flashcards/flashcards.html') });
-    });
-    document.getElementById('openSettingsBtn').addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/settings/settings.html') });
-    });
-
-    // Export menu
-    const exportBtn = document.getElementById('exportBtn');
-    const exportMenu = document.getElementById('exportMenu');
-    exportBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const open = !exportMenu.hidden;
-        exportMenu.hidden = open;
-        exportBtn.setAttribute('aria-expanded', String(!open));
-    });
+    // ===== Popover menu (Xuất, mobile ⋯ menus) =====
+    let menuAnchor = null;
+    function openMenu(anchor, items) {
+        const wasOpen = menuAnchor === anchor;
+        closeMenu();
+        if (wasOpen) return;
+        menu.innerHTML = '';
+        items.forEach(({ label, icon: iconName, danger, disabled, onClick }) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = `hist-menu-item${danger ? ' is-danger' : ''}`;
+            b.setAttribute('role', 'menuitem');
+            b.disabled = !!disabled;
+            b.innerHTML = icon(iconName, { size: 15 });
+            b.append(label);
+            b.addEventListener('click', () => {
+                closeMenu();
+                onClick();
+            });
+            menu.appendChild(b);
+        });
+        menu.hidden = false;
+        const r = anchor.getBoundingClientRect();
+        const { offsetWidth: w, offsetHeight: h } = menu;
+        menu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
+        menu.style.top = `${r.bottom + 4 + h > innerHeight ? r.top - h - 4 : r.bottom + 4}px`;
+        anchor.setAttribute('aria-expanded', 'true');
+        menuAnchor = anchor;
+        const first = menu.querySelector('button:not(:disabled)');
+        if (first) first.focus();
+    }
+    function closeMenu() {
+        if (!menuAnchor) return;
+        menu.hidden = true;
+        menuAnchor.setAttribute('aria-expanded', 'false');
+        menuAnchor = null;
+    }
     document.addEventListener('click', (e) => {
-        if (!exportMenu.hidden && !exportMenu.contains(e.target) && e.target !== exportBtn) {
-            exportMenu.hidden = true;
-            exportBtn.setAttribute('aria-expanded', 'false');
-        }
+        if (menuAnchor && !menu.contains(e.target) && !menuAnchor.contains(e.target)) closeMenu();
     });
-    exportMenu.addEventListener('click', (e) => {
-        const btn = e.target.closest('button[data-format]');
-        if (!btn) return;
-        exportHistory(btn.dataset.format);
-        exportMenu.hidden = true;
-        exportBtn.setAttribute('aria-expanded', 'false');
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !menuAnchor) return;
+        const anchor = menuAnchor;
+        closeMenu();
+        anchor.focus();
     });
+    window.addEventListener('scroll', closeMenu, { passive: true });
+    window.addEventListener('resize', closeMenu);
+
+    const exportItems = () => [
+        { label: 'Xuất CSV', icon: 'download', disabled: !allEntries.length, onClick: () => exportHistory('csv') },
+        { label: 'Xuất JSON', icon: 'file-json', disabled: !allEntries.length, onClick: () => exportHistory('json') },
+    ];
+    exportBtn.addEventListener('click', () => openMenu(exportBtn, exportItems()));
+    // Mobile: page-level actions collapse into the header ⋯ menu.
+    $('moreBtn').addEventListener('click', (e) =>
+        openMenu(e.currentTarget, [
+            { label: 'Nhập từ file', icon: 'upload', onClick: () => $('importFileInput').click() },
+            ...exportItems(),
+            { label: 'Xoá tất cả', icon: 'trash-2', danger: true, disabled: !allEntries.length, onClick: confirmClearAll },
+        ])
+    );
 
     function exportHistory(format) {
         const data = filteredEntries.length > 0 ? filteredEntries : allEntries;
@@ -287,7 +354,7 @@ document.addEventListener('DOMContentLoaded', () => {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        showToast(`Đã export ${format.toUpperCase()}`);
+        showToast(`Đã xuất ${data.length} mục (${format.toUpperCase()})`);
     }
 
     // ===== Import (JSON / CSV) =====
@@ -329,9 +396,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     showToast(`Nhập thất bại: ${response ? response.error : 'lỗi không xác định'}`, 'error');
                     return;
                 }
-                const { added, skipped } = response;
-                const msg =
-                    skipped > 0 ? `Đã nhập ${added} mục (bỏ qua ${skipped} trùng)` : `Đã nhập ${added} mục`;
+                const { added, skipped, trimmed = 0 } = response;
+                let msg = skipped > 0 ? `Đã nhập ${added} mục (bỏ qua ${skipped} trùng)` : `Đã nhập ${added} mục`;
+                if (trimmed > 0) msg += ` — đã xoá ${trimmed} mục cũ nhất (giới hạn 200)`;
                 showToast(msg, added > 0 ? 'success' : 'error');
                 if (added > 0) loadHistory();
             });
@@ -368,6 +435,12 @@ document.addEventListener('DOMContentLoaded', () => {
         return entries;
     }
 
+    // Index sorts as string → must be ISO or trimming deletes the wrong entries.
+    function toIso(v) {
+        const d = new Date(v);
+        return v && !isNaN(d) ? d.toISOString() : '';
+    }
+
     function normalizeImportedEntry(raw) {
         if (!raw || typeof raw !== 'object') return null;
         const originalText = (raw.originalText ?? '').toString().trim();
@@ -379,7 +452,7 @@ document.addEventListener('DOMContentLoaded', () => {
             targetLang: (raw.targetLang ?? '').toString().trim() || 'vi',
             source: (raw.source ?? '').toString().trim() || 'unknown',
             pageUrl: (raw.pageUrl ?? '').toString().trim(),
-            translatedAt: (raw.translatedAt ?? '').toString().trim(),
+            translatedAt: toIso(raw.translatedAt),
         };
     }
 
@@ -431,146 +504,61 @@ document.addEventListener('DOMContentLoaded', () => {
         return rows;
     }
 
-    // Filter chips (segmented pill)
-    document.getElementById('filterChips').addEventListener('click', (e) => {
-        const chip = e.target.closest('.lp-hist-filter-btn');
-        if (!chip) return;
-        const source = chip.dataset.source;
-        if (source === currentSourceFilter) return;
-        currentSourceFilter = source;
-        document.querySelectorAll('.lp-hist-filter-btn').forEach(c => c.classList.toggle('active', c === chip));
+    // Source filter (segmented)
+    $('filterChips').addEventListener('click', (e) => {
+        const chip = e.target.closest('.seg-item');
+        if (!chip || chip.dataset.source === currentSourceFilter) return;
+        currentSourceFilter = chip.dataset.source;
+        document.querySelectorAll('#filterChips .seg-item').forEach((c) => c.setAttribute('aria-selected', String(c === chip)));
         currentPage = 1;
         applyFilterAndRender();
     });
 
-    // Pagination
-    prevPageBtn.addEventListener('click', () => {
-        if (currentPage > 1) {
-            currentPage--;
-            applyFilterAndRender();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-    });
-
-    nextPageBtn.addEventListener('click', () => {
-        const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE));
-        if (currentPage < totalPages) {
-            currentPage++;
-            applyFilterAndRender();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-    });
-
     function showState(state) {
-        loadingState.style.display = 'none';
-        emptyState.style.display = 'none';
-        noResultsState.style.display = 'none';
-        historyList.style.display = 'none';
-        if (state === 'loading') loadingState.style.display = 'flex';
-        else if (state === 'empty') emptyState.style.display = 'flex';
-        else if (state === 'noResults') noResultsState.style.display = 'flex';
-        else if (state === 'list') historyList.style.display = 'flex';
-    }
-
-    function showToast(message, type = 'success') {
-        if (!toastEl) return;
-        toastMessageEl.textContent = message;
-        toastEl.classList.remove('success', 'error');
-        toastEl.classList.add(type, 'show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3000);
+        loadingState.hidden = state !== 'loading';
+        emptyState.hidden = state !== 'empty';
+        noResultsState.hidden = state !== 'noResults';
+        historyList.hidden = state !== 'list';
     }
 
     // ===== Helpers =====
 
-    function groupByDate(items) {
+    function dayLabel(date) {
+        if (isNaN(date)) return 'Không rõ ngày';
         const today = new Date();
         today.setHours(0, 0, 0, 0);
-        const yesterday = new Date(today);
-        yesterday.setDate(yesterday.getDate() - 1);
+        const d = new Date(date);
+        d.setHours(0, 0, 0, 0);
+        const days = Math.round((today - d) / 86400000);
+        if (days === 0) return 'Hôm nay';
+        if (days === 1) return 'Hôm qua';
+        if (days > 1 && days < 7) return `${days} ngày trước`;
+        const opts = { weekday: 'long', day: '2-digit', month: '2-digit' };
+        if (d.getFullYear() !== today.getFullYear()) opts.year = 'numeric';
+        return d.toLocaleDateString('vi-VN', opts);
+    }
 
+    function groupByDate(items) {
         const map = new Map();
-
-        items.forEach(item => {
-            const d = new Date(item.translatedAt);
-            d.setHours(0, 0, 0, 0);
-            let label;
-            if (d.getTime() === today.getTime()) label = 'Today';
-            else if (d.getTime() === yesterday.getTime()) label = 'Yesterday';
-            else label = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
-
+        items.forEach((item) => {
+            const label = dayLabel(new Date(item.translatedAt));
             if (!map.has(label)) map.set(label, []);
             map.get(label).push(item);
         });
-
         return [...map.entries()].map(([label, items]) => ({ label, items }));
-    }
-
-    function getBadgeClass(source) {
-        if (source === 'google_dict') return 'lp-badge-google';
-        if (source === 'mymemory') return 'lp-badge-mymemory';
-        if (source === 'ai') return 'lp-badge-ai';
-        return '';
-    }
-
-    function getBadgeLabel(source) {
-        if (source === 'google_dict') return 'Google';
-        if (source === 'mymemory') return 'MyMemory';
-        if (source === 'ai') return 'Gemini AI';
-        return source || 'Unknown';
     }
 
     function getHostname(url) {
         if (!url) return '';
-        try { return new URL(url).hostname; } catch { return ''; }
+        try {
+            return new URL(url).hostname;
+        } catch {
+            return '';
+        }
     }
 
     function formatTime(isoStr) {
         const d = new Date(isoStr);
-        const now = new Date();
-        const diff = Math.floor((now - d) / 1000);
-        if (diff < 60) return 'Just now';
-        if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-        if (diff < 86400) return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-        return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+        return isNaN(d) ? '' : d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
     }
-
-    function truncate(str, max) {
-        if (!str) return '';
-        return str.length > max ? str.slice(0, max) + '…' : str;
-    }
-
-    function escapeHtml(str) {
-        return String(str)
-            .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-    }
-
-    // ===== Theme =====
-    const themeToggleBtn = document.getElementById('themeToggleBtn');
-    const themeIcon = document.getElementById('themeIcon');
-
-    function applyTheme(theme) {
-        if (theme === 'dark') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-        } else {
-            document.documentElement.removeAttribute('data-theme');
-        }
-        setIcon(themeIcon, theme === 'dark' ? 'sun' : 'moon', { size: 16 });
-    }
-
-    chrome.storage.local.get(['globalTheme'], (data) => {
-        applyTheme(data.globalTheme || 'light');
-    });
-
-    themeToggleBtn.addEventListener('click', () => {
-        const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-        const newTheme = isDark ? 'light' : 'dark';
-        chrome.storage.local.set({ globalTheme: newTheme });
-        applyTheme(newTheme);
-    });
-
-    chrome.storage.onChanged.addListener((changes) => {
-        if (changes.globalTheme) applyTheme(changes.globalTheme.newValue);
-    });
 });

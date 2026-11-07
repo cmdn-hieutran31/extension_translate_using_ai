@@ -4,286 +4,247 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Lingo — Cài đặt</title>
-        <link rel="stylesheet" href="../../shared/theme.css" />
-        <link rel="stylesheet" href="../../shared/page.css" />
+        <link rel="stylesheet" href="../../shared/tokens.css" />
+        <link rel="stylesheet" href="../../shared/components.css" />
         <link rel="stylesheet" href="settings.css" />
     </head>
 
-    <body class="lp-page">
-        <header class="lp-page-header">
-            <div class="lp-page-logo">
-                <div class="lp-page-logo-mark">
-                    <span data-icon="languages" data-icon-size="18"></span>
-                </div>
+    <body class="lp-base">
+        <nav class="app-nav" aria-label="Điều hướng chính">
+            <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark" data-icon="languages"></span>Lingo</a>
+            <a class="app-nav-item" href="../flashcards/flashcards.html"><span data-icon="layers" data-icon-size="15"></span>Thẻ từ</a>
+            <a class="app-nav-item" href="../history/history.html"><span data-icon="history" data-icon-size="15"></span>Lịch sử</a>
+            <a class="app-nav-item" href="../settings/settings.html" aria-current="page"><span data-icon="settings" data-icon-size="15"></span>Cài đặt</a>
+            <span class="app-nav-spacer"></span>
+            <button id="themeToggleBtn" class="btn btn--ghost btn-icon" type="button" aria-label="Đổi giao diện sáng/tối" title="Đổi giao diện sáng/tối"><span data-icon="sun-moon" data-icon-size="15"></span></button>
+        </nav>
+
+        <div class="st-layout">
+            <aside class="st-aside">
                 <div>
-                    <div class="lp-page-logo-title">Lingo</div>
-                    <div class="lp-page-logo-subtitle">Cài đặt</div>
+                    <h1 class="page-title">Cài đặt</h1>
+                    <div class="st-autosave"><span data-icon="check" data-icon-size="12"></span>Tự động lưu</div>
                 </div>
-            </div>
-            <div class="lp-page-header-actions">
-                <nav class="lp-page-nav">
-                    <button class="lp-page-nav-btn active" type="button" title="Settings">
-                        <span data-icon="settings" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">Settings</span>
-                    </button>
-                    <button class="lp-page-nav-btn" id="openFlashcardsBtn" type="button" title="Flashcards">
-                        <span data-icon="layers" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">Flashcards</span>
-                    </button>
-                    <button class="lp-page-nav-btn" id="openHistoryBtn" type="button" title="History">
-                        <span data-icon="clock" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">History</span>
-                    </button>
+                <nav class="st-menu" id="settingsMenu" aria-label="Mục cài đặt">
+                    <a href="#api" aria-current="true"><span data-icon="key-round" data-icon-size="15"></span>API &amp; Model</a>
+                    <a href="#translate"><span data-icon="languages" data-icon-size="15"></span>Dịch</a>
+                    <a href="#local-ai"><span data-icon="cpu" data-icon-size="15"></span>AI trên máy</a>
+                    <a href="#features"><span data-icon="toggle-right" data-icon-size="15"></span>Tính năng</a>
+                    <a href="#usage"><span data-icon="chart-column" data-icon-size="15"></span>Thống kê sử dụng</a>
+                    <a href="#shortcuts"><span data-icon="keyboard" data-icon-size="15"></span>Phím tắt</a>
+                    <a href="#about"><span data-icon="info" data-icon-size="15"></span>Giới thiệu</a>
                 </nav>
-                <button class="lp-page-theme-toggle" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối">
-                    <span id="themeIcon" data-icon="moon" data-icon-size="16"></span>
-                </button>
-            </div>
-        </header>
+            </aside>
 
-        <main class="lp-page-container">
-            <!-- API Configuration -->
-            <section class="lp-card">
-                <div class="lp-card-header">
-                    <span data-icon="key-round" data-icon-size="20"></span>
-                    <h2>Cấu hình API</h2>
-                </div>
-                <div class="lp-card-body">
-                    <div class="lp-form-group">
-                        <label>Gemini API Keys</label>
-                        <div id="apiKeysList" class="lp-keys-list"></div>
-                        <div class="lp-input-group">
-                            <input
-                                type="password"
-                                id="newApiKey"
-                                class="lp-input"
-                                placeholder="Dán Gemini API key rồi bấm Thêm"
-                            />
-                            <button id="toggleApiKey" class="lp-icon-button" type="button" title="Hiện/Ẩn key">
-                                <span data-icon="eye" data-icon-size="18"></span>
-                            </button>
+            <main class="st-content">
+                <!-- API & Model -->
+                <section class="st-section" id="api">
+                    <div>
+                        <h2 class="st-h2">API &amp; Model</h2>
+                        <p class="st-lead">Lingo gọi thẳng Gemini bằng key của bạn. Key chỉ lưu trên máy này.</p>
+                    </div>
+                    <div class="card st-keys">
+                        <div id="apiKeysList"></div>
+                        <div class="st-key-add">
+                            <div class="field st-key-field">
+                                <input type="password" id="newApiKey" class="input mono" placeholder="Dán Gemini API key (AIza…)" aria-label="Gemini API key mới" autocomplete="off" spellcheck="false" />
+                                <button id="toggleApiKey" class="btn btn--ghost btn-icon btn--xs st-key-eye" type="button" aria-label="Hiện/ẩn key" aria-pressed="false"><span data-icon="eye" data-icon-size="14"></span></button>
+                            </div>
+                            <button id="addApiKey" class="btn btn--secondary" type="button"><span data-icon="plus" data-icon-size="15"></span><span>Thêm</span></button>
                         </div>
-                        <button id="addApiKey" class="lp-btn-secondary lp-btn-full" type="button">
-                            <span data-icon="plus" data-icon-size="16"></span>
-                            <span>Thêm key</span>
-                        </button>
-                        <small class="lp-help-text">
-                            Thêm <strong>nhiều key</strong> để tự động xoay vòng: khi một key bị giới hạn (429) sẽ tự chuyển sang key khác — dịch nhanh và nhiều hơn. Lấy key miễn phí tại
-                            <a href="https://aistudio.google.com/app/apikey" target="_blank">Google AI Studio</a>.
-                        </small>
+                    </div>
+                    <div class="st-note">
+                        <span data-icon="info" data-icon-size="14"></span>
+                        <span>Có nhiều key, Lingo sẽ xoay vòng: khi một key bị giới hạn (429), yêu cầu tiếp theo tự chuyển sang key kế tiếp.
+                            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">Lấy key tại Google AI Studio</a></span>
                     </div>
 
-                    <div class="lp-form-group">
-                        <label for="targetLang">Ngôn ngữ đích mặc định</label>
-                        <div class="lp-select-wrap">
-                            <span class="lp-select-icon-left" data-icon="globe" data-icon-size="16"></span>
-                            <select id="targetLang" class="lp-select lp-select-with-icon">
-                                <option value="en">English</option>
-                                <option value="vi" selected>Vietnamese</option>
-                                <option value="es">Spanish</option>
-                                <option value="fr">French</option>
-                                <option value="de">German</option>
-                                <option value="it">Italian</option>
-                                <option value="pt">Portuguese</option>
-                                <option value="ru">Russian</option>
-                                <option value="ja">Japanese</option>
-                                <option value="ko">Korean</option>
-                                <option value="zh">Chinese</option>
-                                <option value="ar">Arabic</option>
-                                <option value="hi">Hindi</option>
+                    <div class="st-model">
+                        <div class="label-caps st-caps-gap" id="modelLabel">Model</div>
+                        <!-- Values must stay in sync with DEFAULT_GEMINI_MODEL / RETIRED_GEMINI_MODELS in background.js -->
+                        <div class="card st-radio-list" id="geminiModel" role="radiogroup" aria-labelledby="modelLabel">
+                            <div class="st-group label-caps">Flash Lite</div>
+                            <label class="st-radio"><input type="radio" name="geminiModel" value="gemini-3.5-flash-lite" checked /><span><span class="st-label">Gemini 3.5 Flash Lite</span><span class="st-desc">Nhanh nhất, đủ cho dịch hằng ngày · Mặc định</span></span></label>
+                            <label class="st-radio"><input type="radio" name="geminiModel" value="gemini-3.1-flash-lite" /><span><span class="st-label">Gemini 3.1 Flash Lite</span><span class="st-desc">Thế hệ trước, nhanh và tiết kiệm</span></span></label>
+                            <div class="st-group label-caps">Flash</div>
+                            <label class="st-radio"><input type="radio" name="geminiModel" value="gemini-3.8-flash" /><span><span class="st-label">Gemini 3.8 Flash</span><span class="st-desc">Cân bằng tốc độ và chất lượng</span></span></label>
+                            <label class="st-radio"><input type="radio" name="geminiModel" value="gemini-3.6-flash" /><span><span class="st-label">Gemini 3.6 Flash</span><span class="st-desc">Cân bằng, thế hệ trước</span></span></label>
+                            <div class="st-group label-caps">Pro</div>
+                            <label class="st-radio"><input type="radio" name="geminiModel" value="gemini-3.1-pro-preview" /><span><span class="st-label">Gemini 3.1 Pro (Preview)</span><span class="st-desc">Chính xác nhất cho đoạn dài và ngữ pháp, chậm hơn</span></span></label>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Dịch -->
+                <section class="st-section" id="translate">
+                    <div><h2 class="st-h2">Dịch</h2></div>
+                    <div class="card">
+                        <div class="st-row">
+                            <div class="st-row-text">
+                                <label class="st-label" for="targetLang">Ngôn ngữ đích mặc định</label>
+                                <div class="st-desc">Áp dụng cho popup, bôi đen và rê chuột.</div>
+                            </div>
+                            <select id="targetLang" class="select st-select">
+                                <option value="vi" selected>Tiếng Việt</option>
+                                <option value="en">Tiếng Anh</option>
+                                <option value="ja">Tiếng Nhật</option>
+                                <option value="ko">Tiếng Hàn</option>
+                                <option value="zh">Tiếng Trung</option>
+                                <option value="fr">Tiếng Pháp</option>
+                                <option value="de">Tiếng Đức</option>
+                                <option value="es">Tiếng Tây Ban Nha</option>
+                                <option value="it">Tiếng Ý</option>
+                                <option value="pt">Tiếng Bồ Đào Nha</option>
+                                <option value="ru">Tiếng Nga</option>
+                                <option value="ar">Tiếng Ả Rập</option>
+                                <option value="hi">Tiếng Hindi</option>
                             </select>
-                            <span class="lp-select-icon-right" data-icon="chevron-down" data-icon-size="15"></span>
                         </div>
-                    </div>
-
-                    <div class="lp-form-group">
-                        <label for="translationEngine">Engine dịch chính</label>
-                        <div class="lp-select-wrap">
-                            <span class="lp-select-icon-left" data-icon="languages" data-icon-size="16"></span>
-                            <select id="translationEngine" class="lp-select lp-select-with-icon">
-                                <option value="auto" selected>Tự động (thông minh)</option>
-                                <option value="ai">Gemini AI</option>
-                                <option value="google">Google Translate</option>
-                                <option value="mymemory">MyMemory</option>
-                            </select>
-                            <span class="lp-select-icon-right" data-icon="chevron-down" data-icon-size="15"></span>
-                        </div>
-                        <small class="lp-help-text">Tự động: ưu tiên nguồn nhanh, dùng AI khi cần. Nếu engine chọn lỗi sẽ tự chuyển nguồn khác.</small>
-                    </div>
-
-                    <div class="lp-form-group">
-                        <label for="geminiModel">Model Gemini</label>
-                        <div class="lp-select-wrap">
-                            <select id="geminiModel" class="lp-select">
-                                <optgroup label="Gemini 3.1">
-                                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro (Preview)</option>
-                                    <option value="gemini-3.1-flash-lite-preview" selected>Gemini 3.1 Flash Lite</option>
-                                </optgroup>
-                                <optgroup label="Gemini 2.5">
-                                    <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
-                                    <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
-                                </optgroup>
-                            </select>
-                            <span class="lp-select-icon-right" data-icon="chevron-down" data-icon-size="15"></span>
-                        </div>
-                        <small class="lp-help-text">Flash nhanh hơn, Pro chính xác hơn.</small>
-                    </div>
-
-                    <button id="saveApiKey" class="lp-btn-primary lp-btn-full" type="button">
-                        <span data-icon="save" data-icon-size="16"></span>
-                        <span>Lưu cài đặt</span>
-                    </button>
-                </div>
-            </section>
-
-            <!-- Features -->
-            <section class="lp-card">
-                <div class="lp-card-header">
-                    <span data-icon="sliders" data-icon-size="20"></span>
-                    <h2>Tính năng</h2>
-                </div>
-                <div class="lp-card-body">
-                    <div class="lp-feature-item">
-                        <div class="lp-feature-info">
-                            <h3>Kiểm tra ngữ pháp</h3>
-                            <p>Tự động kiểm tra ngữ pháp trong textarea và ô nhập liệu</p>
-                        </div>
-                        <label class="lp-toggle">
-                            <input type="checkbox" id="grammarCheckEnabled" checked />
-                            <span class="lp-toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="lp-feature-item">
-                        <div class="lp-feature-info">
-                            <h3>Dịch nhanh khi chọn văn bản</h3>
-                            <p>Hiện icon dịch khi bôi đen văn bản trên trang</p>
-                        </div>
-                        <label class="lp-toggle">
-                            <input type="checkbox" id="inlineTranslationEnabled" checked />
-                            <span class="lp-toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="lp-feature-item">
-                        <div class="lp-feature-info">
-                            <h3>Dịch khi di chuột (Hover)</h3>
-                            <p>Di chuột vào câu bất kỳ trên trang để dịch nhanh</p>
-                        </div>
-                        <label class="lp-toggle">
-                            <input type="checkbox" id="hoverTranslationEnabled" checked />
-                            <span class="lp-toggle-slider"></span>
-                        </label>
-                    </div>
-                    <div class="lp-feature-item">
-                        <div class="lp-feature-info">
-                            <h3>Nhắc ôn từ vựng</h3>
-                            <p>Thông báo khi có thẻ đến hạn ôn (lịch 1 · 7 · 14 · 30 ngày)</p>
-                        </div>
-                        <label class="lp-toggle">
-                            <input type="checkbox" id="studyReminderEnabled" checked />
-                            <span class="lp-toggle-slider"></span>
-                        </label>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Usage Statistics -->
-            <section class="lp-card">
-                <div class="lp-card-header">
-                    <span data-icon="bar-chart" data-icon-size="20"></span>
-                    <h2>Thống kê sử dụng</h2>
-                </div>
-                <div class="lp-card-body">
-                    <div class="lp-stats-grid">
-                        <div class="lp-stat-item">
-                            <div class="lp-stat-label">MyMemory API</div>
-                            <div class="lp-stat-value" id="myMemoryUsage">0 / 10,000</div>
-                            <div class="lp-stat-sub">ký tự hôm nay</div>
-                            <div class="lp-stat-progress">
-                                <div class="lp-stat-progress-bar" id="myMemoryProgressBar"></div>
+                        <div class="st-row st-row--stack">
+                            <div class="st-row-text">
+                                <div class="st-label" id="engineLabel">Engine dịch</div>
+                                <div class="st-desc">Tự động: cụm ngắn dùng Google, rồi Chrome trên máy, MyMemory, cuối cùng là Gemini. Nếu engine đã chọn lỗi sẽ tự chuyển nguồn khác.</div>
+                            </div>
+                            <div class="seg st-seg" id="translationEngine" role="radiogroup" aria-labelledby="engineLabel">
+                                <label class="seg-item"><input type="radio" name="translationEngine" value="auto" checked />Tự động</label>
+                                <label class="seg-item"><input type="radio" name="translationEngine" value="ai" />Gemini</label>
+                                <label class="seg-item"><input type="radio" name="translationEngine" value="google" />Google</label>
+                                <label class="seg-item"><input type="radio" name="translationEngine" value="mymemory" />MyMemory</label>
+                                <label class="seg-item"><input type="radio" name="translationEngine" value="chrome" />Chrome trên máy</label>
                             </div>
                         </div>
-                        <div class="lp-stat-item">
-                            <div class="lp-stat-label">Grammar Check</div>
-                            <div class="lp-stat-value" id="grammarUsage">
-                                0 <span class="lp-stat-limit">(Limit: 20/min)</span>
+                    </div>
+                </section>
+
+                <!-- AI trên máy -->
+                <section class="st-section" id="local-ai">
+                    <div>
+                        <h2 class="st-h2">AI trên máy</h2>
+                        <p class="st-lead">Chạy bằng model tích hợp của Chrome: miễn phí, không giới hạn, văn bản không rời khỏi máy.</p>
+                    </div>
+                    <div class="card">
+                        <div class="st-row">
+                            <div class="st-row-text"><div class="st-label">Nhận diện ngôn ngữ</div></div>
+                            <span class="badge-status" id="localAiDetector">Đang kiểm tra…</span>
+                        </div>
+                        <div class="st-row">
+                            <div class="st-row-text">
+                                <div class="st-label">Dịch</div>
+                                <div class="st-desc">Từ tiếng Anh sang ngôn ngữ đích. Model tải một lần.</div>
                             </div>
-                            <div class="lp-stat-sub">lượt hôm nay</div>
+                            <div class="st-row-actions">
+                                <span class="badge-status" id="localAiTranslator">Đang kiểm tra…</span>
+                                <button id="localAiDownload" class="btn btn--secondary btn--sm" type="button" hidden><span data-icon="download" data-icon-size="14"></span><span>Tải model</span></button>
+                            </div>
                         </div>
-                        <div class="lp-stat-item">
-                            <div class="lp-stat-label">AI Translation</div>
-                            <div class="lp-stat-value" id="aiTranslateUsage">0 / 20</div>
-                            <div class="lp-stat-sub">lượt hôm nay</div>
+                        <div class="st-row">
+                            <div class="st-row-text">
+                                <div class="st-label">Ngữ pháp</div>
+                                <div class="st-desc">Gemini Nano (Prompt API), chỉ hỗ trợ en/ja/es/de/fr.</div>
+                            </div>
+                            <span class="badge-status" id="localAiGrammar">Đang kiểm tra…</span>
                         </div>
                     </div>
-                    <div class="lp-quota-info">
-                        <p>Quota reset vào lúc nửa đêm</p>
-                        <p id="resetTime">Đang tính...</p>
+                    <div class="st-hint">
+                        <span data-icon="cpu" data-icon-size="14"></span>
+                        <span>Yêu cầu: Chrome 138 trở lên trên máy tính; ngữ pháp cần ổ đĩa trống khoảng 22 GB, GPU trên 4 GB VRAM hoặc RAM 16 GB.</span>
                     </div>
-                </div>
-            </section>
+                </section>
 
-            <!-- Keyboard Shortcuts -->
-            <section class="lp-card">
-                <div class="lp-card-header">
-                    <span data-icon="keyboard" data-icon-size="20"></span>
-                    <h2>Phím tắt</h2>
-                </div>
-                <div class="lp-card-body">
-                    <div class="lp-tabs lp-os-tabs" id="osTabs" role="tablist">
-                        <button class="lp-tab os-tab" data-os="mac" role="tab">macOS</button>
-                        <button class="lp-tab os-tab" data-os="win" role="tab">Windows</button>
-                        <button class="lp-tab os-tab" data-os="linux" role="tab">Linux</button>
+                <!-- Tính năng -->
+                <section class="st-section" id="features">
+                    <div><h2 class="st-h2">Tính năng</h2></div>
+                    <div class="card">
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Kiểm tra ngữ pháp tự động</span><span class="st-desc">Hiện chấm báo lỗi ở góc ô đang gõ.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="grammarCheckEnabled" data-label="Kiểm tra ngữ pháp tự động" checked />
+                        </label>
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Dịch khi bôi đen</span><span class="st-desc">Hiện nút dịch cạnh đoạn chữ vừa chọn.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="inlineTranslationEnabled" data-label="Dịch khi bôi đen" checked />
+                        </label>
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Dịch khi rê chuột</span><span class="st-desc">Giữ chuột trên một câu để xem bản dịch.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="hoverTranslationEnabled" data-label="Dịch khi rê chuột" checked />
+                        </label>
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Nhắc ôn tập</span><span class="st-desc">Thông báo khi có thẻ đến hạn ôn.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="studyReminderEnabled" data-label="Nhắc ôn tập" checked />
+                        </label>
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Mở Side Panel khi bấm icon</span><span class="st-desc">Thay cho popup, panel luôn mở cạnh trang đang đọc.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="openSidePanelOnClick" data-label="Mở Side Panel khi bấm icon" />
+                        </label>
                     </div>
-                    <div class="lp-shortcut-list" id="shortcutList">
-                        <!-- populated by JS based on selected OS -->
-                    </div>
-                </div>
-            </section>
+                </section>
 
-            <!-- About -->
-            <section class="lp-card">
-                <div class="lp-card-header">
-                    <span data-icon="info" data-icon-size="20"></span>
-                    <h2>Giới thiệu</h2>
-                </div>
-                <div class="lp-card-body">
-                    <p><strong>Tác giả:</strong> Hieu Tran H</p>
-                    <p><strong>Phiên bản:</strong> 1.1.0</p>
-                    <p>
-                        <strong>Mô tả:</strong> Dịch và kiểm tra ngữ pháp bằng AI sử dụng Gemini API và LanguageTool
-                    </p>
-                    <p>
-                        <strong>Quyền riêng tư:</strong> API key của bạn được lưu cục bộ trên trình duyệt. Không có
-                        dữ liệu nào được gửi cho bên thứ ba.
-                    </p>
-                    <div class="lp-links">
-                        <a class="lp-btn-ghost" href="https://ai.google.dev/gemini-api/docs" target="_blank">
-                            <span>Gemini API Docs</span>
-                            <span data-icon="external-link" data-icon-size="14"></span>
-                        </a>
-                        <a class="lp-btn-ghost" href="https://languagetool.org/" target="_blank">
-                            <span>LanguageTool</span>
-                            <span data-icon="external-link" data-icon-size="14"></span>
-                        </a>
-                        <a
-                            class="lp-btn-ghost"
-                            href="https://pub.dev/documentation/mymemory_translate/latest/"
-                            target="_blank"
-                        >
-                            <span>MyMemory API</span>
-                            <span data-icon="external-link" data-icon-size="14"></span>
-                        </a>
+                <!-- Thống kê -->
+                <section class="st-section" id="usage">
+                    <div><h2 class="st-h2">Thống kê sử dụng</h2></div>
+                    <div class="st-stats">
+                        <div class="card st-stat">
+                            <div class="st-desc">AI dịch hôm nay</div>
+                            <div class="st-stat-value" id="aiTranslateUsage">0</div>
+                        </div>
+                        <div class="card st-stat">
+                            <div class="st-desc">Kiểm tra ngữ pháp hôm nay</div>
+                            <div class="st-stat-value" id="grammarUsage">0</div>
+                        </div>
                     </div>
-                </div>
-            </section>
-        </main>
+                    <div class="card st-stat">
+                        <div class="st-quota-head">
+                            <span class="badge-src"><span data-icon="database" data-icon-size="12"></span>MyMemory</span>
+                            <span class="app-nav-spacer"></span>
+                            <span class="st-quota-num" id="myMemoryUsage">0</span>
+                            <span class="text-3">/ <span id="myMemoryLimit">10.000</span> ký tự</span>
+                        </div>
+                        <div class="st-progress" role="progressbar" aria-label="Hạn mức MyMemory hôm nay" aria-valuemin="0" aria-valuemax="100" id="myMemoryProgress"><div id="myMemoryProgressBar"></div></div>
+                        <div class="st-meta"><span data-icon="clock" data-icon-size="12"></span><span id="resetTime">Đang tính…</span></div>
+                    </div>
+                </section>
 
-        <div id="toast" class="lp-toast">
-            <span id="toast-message"></span>
+                <!-- Phím tắt -->
+                <section class="st-section" id="shortcuts">
+                    <div><h2 class="st-h2">Phím tắt</h2></div>
+                    <div class="card" id="shortcutList"></div>
+                    <a href="chrome://extensions/shortcuts" id="openShortcutsLink" class="st-link">Đổi phím tắt trong Chrome <span data-icon="external-link" data-icon-size="12"></span></a>
+                </section>
+
+                <!-- Giới thiệu -->
+                <section class="st-section" id="about">
+                    <div><h2 class="st-h2">Giới thiệu</h2></div>
+                    <div class="card">
+                        <div class="st-row">
+                            <div class="st-row-text">
+                                <div class="st-label">Lingo</div>
+                                <div class="st-desc">Phiên bản <span id="appVersion" class="mono">—</span> · Tác giả Hieu Tran H</div>
+                            </div>
+                            <div class="st-links">
+                                <a href="https://ai.google.dev/gemini-api/docs" target="_blank" rel="noopener">Gemini API</a>
+                                <a href="https://languagetool.org/" target="_blank" rel="noopener">LanguageTool</a>
+                                <a href="https://mymemory.translated.net/doc/" target="_blank" rel="noopener">MyMemory</a>
+                            </div>
+                        </div>
+                        <div class="st-row">
+                            <div class="st-row-text">
+                                <div class="st-label">Quyền riêng tư</div>
+                                <div class="st-desc">API key được lưu cục bộ trên trình duyệt. Văn bản chỉ gửi tới dịch vụ dịch/ngữ pháp bạn đang dùng.</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </main>
         </div>
 
+        <nav class="app-tabbar" aria-label="Điều hướng chính">
+            <a href="../flashcards/flashcards.html"><span data-icon="layers" data-icon-size="20"></span>Thẻ từ</a>
+            <a href="../history/history.html"><span data-icon="history" data-icon-size="20"></span>Lịch sử</a>
+            <a href="../settings/settings.html" aria-current="page"><span data-icon="settings" data-icon-size="20"></span>Cài đặt</a>
+        </nav>
+
         <script src="../../shared/icons.js"></script>
+        <script src="../../shared/ui.js"></script>
+        <script src="../../shared/local-ai.js"></script>
         <script src="settings.js"></script>
     </body>
 </html>

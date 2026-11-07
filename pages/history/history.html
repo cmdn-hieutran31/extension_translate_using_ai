@@ -4,142 +4,88 @@
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <title>Lingo — Lịch sử</title>
-        <link rel="stylesheet" href="../../shared/theme.css" />
-        <link rel="stylesheet" href="../../shared/page.css" />
+        <link rel="stylesheet" href="../../shared/tokens.css" />
+        <link rel="stylesheet" href="../../shared/components.css" />
         <link rel="stylesheet" href="history.css" />
     </head>
 
-    <body class="lp-page">
-        <header class="lp-page-header">
-            <div class="lp-page-logo">
-                <div class="lp-page-logo-mark">
-                    <span data-icon="languages" data-icon-size="18"></span>
-                </div>
+    <body class="lp-base">
+        <nav class="app-nav">
+            <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark"><span data-icon="languages"></span></span>Lingo</a>
+            <a class="app-nav-item" href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a class="app-nav-item" href="../history/history.html" aria-current="page"><span data-icon="history"></span>Lịch sử</a>
+            <a class="app-nav-item" href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+            <span class="app-nav-spacer"></span>
+            <button class="btn btn--ghost btn-icon" id="themeToggleBtn" type="button" aria-label="Đổi giao diện sáng/tối"><span data-icon="sun-moon"></span></button>
+        </nav>
+
+        <main class="page">
+            <header class="page-header">
                 <div>
-                    <div class="lp-page-logo-title">Lingo</div>
-                    <div class="lp-page-logo-subtitle">Lịch sử</div>
+                    <h1 class="page-title">Lịch sử</h1>
+                    <p class="page-desc">Lưu trên máy, tối đa 200 lượt dịch gần nhất.</p>
                 </div>
-            </div>
-            <div class="lp-page-header-actions">
-                <nav class="lp-page-nav">
-                    <button class="lp-page-nav-btn" id="openSettingsBtn" type="button" title="Settings">
-                        <span data-icon="settings" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">Settings</span>
-                    </button>
-                    <button class="lp-page-nav-btn" id="openFlashcardsBtn" type="button" title="Flashcards">
-                        <span data-icon="layers" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">Flashcards</span>
-                    </button>
-                    <button class="lp-page-nav-btn active" type="button" title="History">
-                        <span data-icon="clock" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">History</span>
-                    </button>
-                </nav>
-                <button class="lp-page-theme-toggle" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối">
-                    <span id="themeIcon" data-icon="moon" data-icon-size="16"></span>
-                </button>
-            </div>
-        </header>
+                <button class="btn btn--ghost btn-icon hist-more" id="moreBtn" type="button" aria-label="Thêm thao tác" aria-haspopup="menu"><span data-icon="ellipsis"></span></button>
+            </header>
 
-        <main class="lp-page-container">
-            <!-- Toolbar: 2 hàng -->
-            <div class="lp-hist-toolbar" id="toolbar" style="display: none;">
-                <div class="lp-hist-toolbar-row">
-                    <div class="lp-hist-search">
-                        <span class="lp-hist-search-icon" data-icon="search" data-icon-size="16"></span>
-                        <input
-                            type="text"
-                            id="searchInput"
-                            class="lp-input"
-                            placeholder="Tìm theo văn bản gốc, bản dịch hoặc website..."
-                            autocomplete="off"
-                        />
-                        <button class="lp-hist-search-clear" id="searchClear" type="button" title="Xóa" style="display: none;">
-                            <span data-icon="x" data-icon-size="14"></span>
-                        </button>
-                    </div>
-                    <button class="lp-btn-ghost" id="importBtn" type="button" title="Nhập lịch sử từ file JSON hoặc CSV">
-                        <span data-icon="upload" data-icon-size="14"></span>
-                        <span>Import</span>
-                    </button>
-                    <div class="lp-hist-export">
-                        <button class="lp-btn-ghost" id="exportBtn" type="button" aria-haspopup="true" aria-expanded="false">
-                            <span data-icon="download" data-icon-size="14"></span>
-                            <span>Export</span>
-                        </button>
-                        <div class="lp-hist-export-menu" id="exportMenu" hidden>
-                            <button type="button" data-format="csv">Export CSV</button>
-                            <button type="button" data-format="json">Export JSON</button>
-                        </div>
-                    </div>
-                    <button class="lp-icon-button is-danger" id="clearAllBtn" type="button" title="Xoá toàn bộ lịch sử">
-                        <span data-icon="trash" data-icon-size="16"></span>
-                    </button>
+            <div class="hist-toolbar">
+                <label class="field hist-search">
+                    <span class="field-icon" data-icon="search"></span>
+                    <input type="search" id="searchInput" class="input" placeholder="Tìm trong lịch sử…" autocomplete="off" aria-label="Tìm trong lịch sử" />
+                </label>
+                <div class="seg hist-filter" id="filterChips" role="tablist" aria-label="Lọc theo nguồn">
+                    <button class="seg-item" role="tab" aria-selected="true" data-source="all" type="button">Tất cả</button>
+                    <button class="seg-item" role="tab" aria-selected="false" data-source="ai" type="button">AI</button>
+                    <button class="seg-item" role="tab" aria-selected="false" data-source="chrome" type="button">Chrome</button>
+                    <button class="seg-item" role="tab" aria-selected="false" data-source="mymemory" type="button">MyMemory</button>
+                    <button class="seg-item" role="tab" aria-selected="false" data-source="google_dict" type="button">Google</button>
                 </div>
-                <div class="lp-hist-toolbar-row">
-                    <div class="lp-hist-filter" id="filterChips" role="tablist" aria-label="Lọc theo nguồn">
-                        <button class="lp-hist-filter-btn active" data-source="all" type="button">Tất cả</button>
-                        <button class="lp-hist-filter-btn" data-source="ai" type="button">AI</button>
-                        <button class="lp-hist-filter-btn" data-source="mymemory" type="button">MyMemory</button>
-                        <button class="lp-hist-filter-btn" data-source="google_dict" type="button">Google</button>
-                    </div>
-                    <span id="historyCount" class="lp-badge lp-badge-mymemory">0 entries</span>
+                <span class="hist-toolbar-spacer"></span>
+                <div class="hist-actions">
+                    <button class="btn btn--secondary" id="importBtn" type="button" title="Nhập lịch sử từ file JSON hoặc CSV"><span data-icon="upload"></span>Nhập</button>
+                    <button class="btn btn--secondary" id="exportBtn" type="button" aria-haspopup="menu"><span data-icon="download"></span>Xuất</button>
+                    <button class="btn btn--ghost btn--danger" id="clearAllBtn" type="button"><span data-icon="trash-2"></span>Xoá tất cả</button>
                 </div>
             </div>
 
-            <!-- Loading state -->
-            <div id="loadingState" class="lp-hist-state">
-                <div class="lp-hist-state-icon">
-                    <span data-icon="loader" data-icon-size="28" data-icon-class="lp-spin"></span>
+            <div id="loadingState" class="empty text-3">Đang tải lịch sử…</div>
+
+            <div id="emptyState" class="empty hist-empty" hidden>
+                <div class="empty-icon"><span data-icon="history"></span></div>
+                <div class="empty-title">Chưa có lịch sử</div>
+                <div class="empty-desc">Mọi đoạn bạn dịch bằng popup, bôi đen hoặc rê chuột sẽ được lưu ở đây.</div>
+                <div class="empty-actions">
+                    <button class="btn btn--secondary btn--sm" id="emptyImportBtn" type="button"><span data-icon="file-up"></span>Nhập từ file</button>
                 </div>
-                <p>Đang tải lịch sử...</p>
             </div>
 
-            <!-- Empty state -->
-            <div id="emptyState" class="lp-hist-state" style="display: none;">
-                <div class="lp-hist-state-icon">
-                    <span data-icon="clock" data-icon-size="28"></span>
-                </div>
-                <h2>Chưa có lịch sử dịch</h2>
-                <p>Dịch văn bản trên bất kỳ trang web nào, lịch sử sẽ xuất hiện ở đây.</p>
-                <button class="lp-btn-ghost" id="emptyImportBtn" type="button">
-                    <span data-icon="upload" data-icon-size="14"></span>
-                    <span>Nhập từ file (JSON / CSV)</span>
-                </button>
+            <div id="noResultsState" class="empty hist-empty" hidden>
+                <div class="empty-icon"><span data-icon="search-x"></span></div>
+                <div class="empty-title">Không có kết quả phù hợp</div>
+                <div class="empty-desc">Thử từ khoá khác hoặc bỏ bộ lọc nguồn.</div>
             </div>
 
-            <!-- No results state -->
-            <div id="noResultsState" class="lp-hist-state" style="display: none;">
-                <div class="lp-hist-state-icon">
-                    <span data-icon="search-x" data-icon-size="28"></span>
-                </div>
-                <h2>Không có kết quả phù hợp</h2>
-                <p>Thử một từ khóa khác.</p>
-            </div>
+            <div id="historyList" class="hist-list" hidden></div>
 
-            <!-- History list -->
-            <div id="historyList" class="lp-hist-list" style="display: none;"></div>
-
-            <!-- Pagination -->
-            <div class="lp-hist-pagination" id="pagination" style="display: none;">
-                <button class="lp-hist-page-btn" id="prevPageBtn" type="button" title="Trang trước">
-                    <span data-icon="chevron-left" data-icon-size="16"></span>
-                </button>
-                <span class="lp-hist-page-indicator" id="pageIndicator">Page 1 / 1</span>
-                <button class="lp-hist-page-btn" id="nextPageBtn" type="button" title="Trang sau">
-                    <span data-icon="chevron-right" data-icon-size="16"></span>
-                </button>
+            <div class="hist-footer" id="pagination" hidden>
+                <span class="text-3" id="pageInfo"></span>
+                <nav class="pagination" id="pageNav" aria-label="Phân trang"></nav>
             </div>
         </main>
 
-        <div id="toast" class="lp-toast">
-            <span id="toast-message"></span>
-        </div>
+        <nav class="app-tabbar">
+            <a href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a href="../history/history.html" aria-current="page"><span data-icon="history"></span>Lịch sử</a>
+            <a href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+        </nav>
+
+        <div class="hist-menu" id="menu" role="menu" hidden></div>
 
         <!-- Hidden file input for Import (JSON / CSV) -->
         <input type="file" id="importFileInput" accept=".json,.csv,application/json,text/csv" hidden />
 
         <script src="../../shared/icons.js"></script>
+        <script src="../../shared/ui.js"></script>
         <script src="history.js"></script>
     </body>
 </html>

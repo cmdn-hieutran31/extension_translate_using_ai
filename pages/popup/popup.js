@@ -1,45 +1,44 @@
-// Popup logic — Lingo (AI Translator)
-// See docs/superpowers/specs/2026-06-13-popup-redesign-design.md
+// Popup + Side Panel — Lingo. Needs shared/icons.js + shared/ui.js.
+// Design: design_handoff_lingo_redesign/screens/Popup.html
 
-// ===== DOM refs =====
-const themeToggleBtn = document.getElementById('themeToggleBtn');
-const themeIcon = document.getElementById('themeIcon');
-const apiKeyBanner = document.getElementById('apiKeyBanner');
-const openSettingsFromBanner = document.getElementById('openSettingsFromBanner');
-const sourceText = document.getElementById('sourceText');
-const charCount = document.getElementById('charCount');
-const speakSourceBtn = document.getElementById('speakSourceBtn');
-const clearBtn = document.getElementById('clearBtn');
-const ocrToggleBtn = document.getElementById('ocrToggleBtn');
-const ocrPanel = document.getElementById('ocrPanel');
-const lpTabs = document.getElementById('lpTabs');
-const translateAction = document.getElementById('translateAction');
-const grammarAction = document.getElementById('grammarAction');
-const translateResultCard = document.getElementById('translateResultCard');
-const grammarResultCard = document.getElementById('grammarResultCard');
-const targetLang = document.getElementById('targetLang');
-const translateBtn = document.getElementById('translateBtn');
-const grammarBtn = document.getElementById('grammarBtn');
-const imageInput = document.getElementById('imageInput');
-const activeModelBadge = document.getElementById('activeModelBadge');
-const activeModelName = document.getElementById('activeModelName');
-const openSettingsBtn = document.getElementById('openSettingsBtn');
-const openFlashcardsBtn = document.getElementById('openFlashcardsBtn');
-const openHistoryBtn = document.getElementById('openHistoryBtn');
+const $ = (id) => document.getElementById(id);
+const sourceText = $('sourceText');
+const targetLang = $('targetLang');
+const mainBtn = $('mainBtn');
+const translateResult = $('translateResult');
+const grammarResult = $('grammarResult');
+const imagePanel = $('imagePanel');
+const imageInput = $('imageInput');
+const tabList = $('tabList');
+const MAX_CHARS = 5000;
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+
+// ===== Popup vs side panel =====
+// getViews({type:'popup'}) only lists the toolbar popup; anything else (side panel, tab) gets the fluid layout.
+const isPopup = chrome.extension.getViews({ type: 'popup' }).includes(window);
+if (!isPopup) document.documentElement.classList.add('lp-panel');
+
+// Resolve windowId up front: sidePanel.open must run synchronously in the click (user gesture).
+let currentWindowId = null;
+chrome.windows.getCurrent((win) => (currentWindowId = win.id));
+
+$('openSidePanelBtn').addEventListener('click', () => {
+    if (currentWindowId == null) return;
+    chrome.sidePanel
+        .open({ windowId: currentWindowId })
+        .then(() => isPopup && window.close())
+        .catch((error) => console.error('Failed to open side panel:', error));
+});
 
 // ===== State =====
 let currentTab = 'translate';
-let ocrState = 'idle'; // 'idle' | 'loading' | 'done'
-let ocrFileName = '';
-let ocrExtractedText = '';
-let ocrError = '';
-let lastTranslationResult = null; // { text, source, detectedLanguage, dictionary }
-let lastGrammarResult = null; // { original, corrected }
-let flashcardSaved = false;
+let tr = { status: 'idle' }; // status: idle|loading|success|error; result {text, source, detectedLanguage, dictionary, elapsed, word, saved}
+let gr = { status: 'idle' }; // result {original, corrected, source}
+let ocr = { status: 'idle' }; // idle|loading|done|error; {url, name, size, text, source, error}
 
 // ===== Helpers =====
 function escapeHtml(str) {
-    return String(str)
+    return String(str ?? '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
@@ -47,113 +46,134 @@ function escapeHtml(str) {
         .replace(/'/g, '&#39;');
 }
 
-// LCS-based word diff (ported from src/content.js diffWords)
-function diffWords(string1, string2) {
-    const words1 = string1.split(/\s+/);
-    const words2 = string2.split(/\s+/);
-
-    const matrix = [];
-    for (let i = 0; i <= words1.length; i++) {
-        matrix[i] = new Array(words2.length + 1).fill(0);
-    }
-
-    for (let i = 1; i <= words1.length; i++) {
-        for (let j = 1; j <= words2.length; j++) {
-            if (words1[i - 1] === words2[j - 1]) {
-                matrix[i][j] = matrix[i - 1][j - 1] + 1;
-            } else {
-                matrix[i][j] = Math.max(matrix[i - 1][j], matrix[i][j - 1]);
-            }
-        }
-    }
-
-    const diff = [];
-    let i = words1.length;
-    let j = words2.length;
-
-    while (i > 0 || j > 0) {
-        if (i > 0 && j > 0 && words1[i - 1] === words2[j - 1]) {
-            diff.unshift({ value: words1[i - 1], added: false, removed: false });
-            i--;
-            j--;
-        } else if (j > 0 && (i === 0 || matrix[i][j - 1] >= matrix[i - 1][j])) {
-            diff.unshift({ value: words2[j - 1], added: true, removed: false });
-            j--;
-        } else if (i > 0 && (j === 0 || matrix[i][j - 1] < matrix[i - 1][j])) {
-            diff.unshift({ value: words1[i - 1], added: false, removed: true });
-            i--;
-        }
-    }
-
-    return diff;
+// chrome.runtime.sendMessage → resolves the full response on success, rejects with its error.
+function send(msg) {
+    return new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage(msg, (response) => {
+            if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
+            if (response && response.success) resolve(response);
+            else reject(new Error((response && response.error) || 'Lỗi không xác định'));
+        });
+    });
 }
 
-function setButtonLoading(btn, loading, label, iconName) {
-    const iconEl = btn.querySelector('.lp-btn-icon');
-    const labelEl = btn.querySelector('.lp-btn-label');
-    if (loading) {
-        setIcon(iconEl, 'loader', { size: 16, className: 'lp-spin' });
-        labelEl.textContent = label;
-        btn.disabled = true;
-    } else {
-        setIcon(iconEl, iconName, { size: 16 });
-        labelEl.textContent = label;
-        updateTranslateButtonState();
+const SOURCES = {
+    google_dict: ['globe', 'Google'],
+    chrome: ['cpu', 'Chrome trên máy'],
+    mymemory: ['database', 'MyMemory'],
+    ai: ['sparkles', 'Gemini AI'],
+    languagetool: ['spell-check', 'LanguageTool'],
+};
+function sourceBadge(source) {
+    const [ic, label] = SOURCES[source] || ['globe', source || 'Không rõ'];
+    return `<span class="badge-src${source === 'ai' ? ' badge-src--ai' : ''}">${icon(ic, { size: 12 })}${escapeHtml(label)}</span>`;
+}
+
+const btnIcon = (act, ic, label) =>
+    `<button class="btn btn--ghost btn--sm btn-icon" type="button" data-act="${act}" title="${label}" aria-label="${label}">${icon(ic, { size: 14 })}</button>`;
+const btnText = (act, ic, label, variant = 'ghost', extra = '') =>
+    `<button class="btn btn--${variant} btn--sm" type="button" data-act="${act}" ${extra}>${icon(ic, { size: 14 })}<span>${label}</span></button>`;
+
+// Detected language may be a code ("en") or an English name ("English").
+const LANG_CODES = { english: 'en', vietnamese: 'vi', spanish: 'es', french: 'fr', german: 'de', italian: 'it', portuguese: 'pt', russian: 'ru', japanese: 'ja', korean: 'ko', chinese: 'zh', arabic: 'ar', hindi: 'hi' };
+function langName(lang) {
+    if (!lang) return '';
+    const code = LANG_CODES[String(lang).toLowerCase()] || lang;
+    try {
+        const name = new Intl.DisplayNames(['vi'], { type: 'language' }).of(code);
+        return name ? name.charAt(0).toUpperCase() + name.slice(1) : lang;
+    } catch {
+        return lang;
     }
 }
 
-// ===== Theme =====
-function applyTheme(theme) {
-    if (theme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-        setIcon(themeIcon, 'sun', { size: 16 });
-    } else {
-        document.documentElement.removeAttribute('data-theme');
-        setIcon(themeIcon, 'moon', { size: 16 });
+function flashIcon(btn, name = 'check') {
+    const original = btn.innerHTML;
+    btn.innerHTML = icon(name, { size: 14 }) + (btn.querySelector('span') ? btn.querySelector('span').outerHTML : '');
+    setTimeout(() => (btn.innerHTML = original), 1400);
+}
+
+async function copyText(text, btn) {
+    try {
+        await navigator.clipboard.writeText(text);
+        flashIcon(btn);
+    } catch (error) {
+        lpToast('Không sao chép được', { type: 'error', desc: error.message });
     }
 }
 
-themeToggleBtn.addEventListener('click', () => {
-    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-    const newTheme = isDark ? 'light' : 'dark';
-    applyTheme(newTheme);
-    chrome.storage.local.set({ globalTheme: newTheme });
-});
-
-chrome.storage.onChanged.addListener((changes) => {
-    if (changes.globalTheme) {
-        applyTheme(changes.globalTheme.newValue);
-    }
-    if (changes.apiKey || changes.apiKeys) {
-        updateApiKeyBanner();
-    }
-    if (changes.geminiModel) {
-        updateModelBadge(changes.geminiModel.newValue);
-    }
-});
-
-// ===== API key banner =====
 async function hasGeminiKey() {
     const { apiKey, apiKeys } = await chrome.storage.local.get(['apiKey', 'apiKeys']);
     const list = Array.isArray(apiKeys) ? apiKeys.filter(Boolean) : [];
     return list.length > 0 || !!apiKey;
 }
 
-async function updateApiKeyBanner() {
-    apiKeyBanner.style.display = (await hasGeminiKey()) ? 'none' : 'flex';
+async function requireKey() {
+    if (await hasGeminiKey()) return true;
+    lpToast('Cần Gemini API key', {
+        type: 'error',
+        desc: 'Thêm key trong Cài đặt để dùng AI.',
+        action: { label: 'Mở Cài đặt', onClick: () => chrome.runtime.sendMessage({ action: 'openSettings' }) },
+    });
+    return false;
 }
 
-openSettingsFromBanner.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ action: 'openSettings' });
-});
+async function trackUsage(countKey, dateKey, amount = 1) {
+    try {
+        const data = await chrome.storage.local.get([countKey, dateKey]);
+        const today = new Date().toDateString();
+        await chrome.storage.local.set(
+            data[dateKey] !== today
+                ? { [countKey]: amount, [dateKey]: today }
+                : { [countKey]: (data[countKey] || 0) + amount }
+        );
+    } catch (error) {
+        console.error('Failed to track usage:', error);
+    }
+}
 
-// ===== Model badge =====
+// LCS word diff (same algorithm as src/content.js diffWords), grouped into {same} / {del[], ins[]} runs.
+function diffGroups(a, b) {
+    const w1 = a.split(/\s+/);
+    const w2 = b.split(/\s+/);
+    const m = Array.from({ length: w1.length + 1 }, () => new Array(w2.length + 1).fill(0));
+    for (let i = 1; i <= w1.length; i++)
+        for (let j = 1; j <= w2.length; j++)
+            m[i][j] = w1[i - 1] === w2[j - 1] ? m[i - 1][j - 1] + 1 : Math.max(m[i - 1][j], m[i][j - 1]);
+    const parts = [];
+    let i = w1.length;
+    let j = w2.length;
+    while (i > 0 || j > 0) {
+        if (i > 0 && j > 0 && w1[i - 1] === w2[j - 1]) parts.unshift({ same: w1[--i] }), j--;
+        else if (j > 0 && (i === 0 || m[i][j - 1] >= m[i - 1][j])) parts.unshift({ ins: w2[--j] });
+        else parts.unshift({ del: w1[--i] });
+    }
+    const groups = [];
+    let cur = null;
+    for (const p of parts) {
+        if (p.same !== undefined) {
+            groups.push(p);
+            cur = null;
+        } else {
+            if (!cur) groups.push((cur = { del: [], ins: [] }));
+            if (p.del !== undefined) cur.del.push(p.del);
+            else cur.ins.push(p.ins);
+        }
+    }
+    return groups;
+}
+
+// ===== Theme / banner / model / due count =====
+lpInitTheme($('themeToggleBtn'));
+
+async function updateApiKeyBanner() {
+    $('apiKeyBanner').hidden = await hasGeminiKey();
+}
+$('openSettingsFromBanner').addEventListener('click', () => chrome.runtime.sendMessage({ action: 'openSettings' }));
+
 function formatModelName(modelId) {
-    if (!modelId) return '--';
     const parts = modelId.split('-');
     if (parts[0] !== 'gemini') return modelId;
-
-    const version = parts[1] || '';
     const rest = parts.slice(2);
     let suffix = '';
     if (rest[rest.length - 1] === 'preview') {
@@ -161,62 +181,61 @@ function formatModelName(modelId) {
         rest.pop();
     }
     const name = rest.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
-    return `Gemini ${version} ${name}${suffix}`.replace(/\s+/g, ' ').trim();
+    return `Gemini ${parts[1] || ''} ${name}${suffix}`.replace(/\s+/g, ' ').trim();
 }
-
 function updateModelBadge(modelId) {
-    activeModelName.textContent = formatModelName(modelId || 'gemini-1.5-flash-lite');
-    activeModelBadge.title = modelId
-        ? `Model: ${modelId}\nClick để đổi trong Settings`
-        : '';
+    const id = modelId || DEFAULT_MODEL;
+    $('activeModelName').textContent = formatModelName(id);
+    $('activeModelName').title = `Model: ${id} — bấm để đổi trong Cài đặt`;
 }
 
-activeModelBadge.addEventListener('click', () => {
-    chrome.tabs.create({ url: 'pages/settings/settings.html' });
+async function updateDueBadge() {
+    try {
+        const { data } = await send({ action: 'getDueCards', limit: 1000 });
+        const n = Array.isArray(data) ? data.length : 0;
+        const badge = $('dueBadge');
+        badge.hidden = n === 0;
+        badge.textContent = n > 99 ? '99+' : String(n);
+        $('openFlashcardsBtn').setAttribute('aria-label', n ? `Thẻ từ, ${n} thẻ đến hạn` : 'Thẻ từ');
+    } catch {
+        // badge just stays hidden
+    }
+}
+
+chrome.storage.onChanged.addListener((changes) => {
+    if (changes.apiKey || changes.apiKeys) updateApiKeyBanner();
+    if (changes.geminiModel) updateModelBadge(changes.geminiModel.newValue);
 });
 
-// ===== Get selected text from active tab =====
+const openPage = (path) => chrome.tabs.create({ url: path });
+$('openSettingsBtn').addEventListener('click', () => openPage('pages/settings/settings.html'));
+$('activeModelName').addEventListener('click', () => openPage('pages/settings/settings.html'));
+$('openFlashcardsBtn').addEventListener('click', () => openPage('pages/flashcards/flashcards.html'));
+$('openHistoryBtn').addEventListener('click', () => openPage('pages/history/history.html'));
+
+// ===== Selected text from the active tab =====
 async function getSelectedText() {
     try {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-
         if (!tab || !tab.id) return '';
-
-        if (
-            tab.url &&
-            (tab.url.startsWith('chrome://') ||
-                tab.url.startsWith('chrome-extension://') ||
-                tab.url.startsWith('about:'))
-        ) {
-            return '';
-        }
-
+        if (tab.url && /^(chrome|chrome-extension|about):/.test(tab.url)) return '';
         if (chrome.scripting && chrome.scripting.executeScript) {
             try {
                 const results = await chrome.scripting.executeScript({
                     target: { tabId: tab.id },
                     func: () => window.getSelection().toString().trim(),
                 });
-
-                if (results && results[0] && results[0].result) {
-                    return results[0].result;
-                }
-            } catch (scriptError) {
+                if (results && results[0] && results[0].result) return results[0].result;
+            } catch {
                 // fall through to message-based fallback
             }
         }
-
         try {
-            const response = await chrome.tabs.sendMessage(tab.id, {
-                action: 'getSelectedText',
-            });
-            if (response && response.text) {
-                return response.text;
-            }
-        } catch (msgError) {
-            // no content script available on this page
+            const response = await chrome.tabs.sendMessage(tab.id, { action: 'getSelectedText' });
+            if (response && response.text) return response.text;
+        } catch {
+            // no content script on this page
         }
-
         return '';
     } catch (error) {
         console.error('Error getting selected text:', error);
@@ -224,229 +243,427 @@ async function getSelectedText() {
     }
 }
 
-// ===== Source card =====
-function updateCharCount() {
+// ===== Input =====
+function updateInputState() {
     const len = sourceText.value.length;
-    charCount.textContent = len > 0 ? `${len} ký tự` : 'Trống';
+    const empty = !sourceText.value.trim();
+    $('charCount').textContent = `${len} / ${MAX_CHARS}`;
+    mainBtn.disabled = empty;
+    $('speakSourceBtn').disabled = empty;
+    $('clearBtn').disabled = len === 0;
 }
 
-function updateTranslateButtonState() {
-    const hasText = sourceText.value.trim().length > 0;
-    translateBtn.disabled = !hasText;
-    grammarBtn.disabled = !hasText;
+function setSourceText(text) {
+    sourceText.value = text.slice(0, MAX_CHARS);
+    updateInputState();
 }
 
 let saveSourceTimeout;
 sourceText.addEventListener('input', () => {
-    updateCharCount();
-    updateTranslateButtonState();
+    updateInputState();
     clearTimeout(saveSourceTimeout);
     saveSourceTimeout = setTimeout(() => {
-        const text = sourceText.value;
-        if (text.trim()) {
-            chrome.storage.local.set({ savedSourceText: text });
-        } else {
-            chrome.storage.local.remove('savedSourceText');
-        }
+        if (sourceText.value.trim()) chrome.storage.local.set({ savedSourceText: sourceText.value });
+        else chrome.storage.local.remove('savedSourceText');
     }, 500);
 });
 
-sourceText.addEventListener('keydown', (e) => {
-    if (e.ctrlKey && e.key === 'Enter') {
-        if (currentTab === 'translate') translateBtn.click();
-        else grammarBtn.click();
-    }
-});
-
-clearBtn.addEventListener('click', () => {
-    sourceText.value = '';
-    updateCharCount();
-    updateTranslateButtonState();
-
-    lastTranslationResult = null;
-    lastGrammarResult = null;
-    flashcardSaved = false;
-    translateResultCard.style.display = 'none';
-    translateResultCard.innerHTML = '';
-    grammarResultCard.style.display = 'none';
-    grammarResultCard.innerHTML = '';
-
+function clearInput() {
+    setSourceText('');
+    tr = { status: 'idle' };
+    gr = { status: 'idle' };
+    renderTranslate();
+    renderGrammar();
     if (window.speechSynthesis) window.speechSynthesis.cancel();
-
-    ocrState = 'idle';
-    ocrExtractedText = '';
-    ocrError = '';
-    ocrFileName = '';
-    imageInput.value = '';
-    ocrPanel.style.display = 'none';
-    ocrToggleBtn.classList.remove('active');
-
     chrome.storage.local.remove(['savedSourceText', 'savedTranslationResult']);
     sourceText.focus();
-});
+}
+$('clearBtn').addEventListener('click', clearInput);
 
 // ===== Text to speech =====
-function speakText(text, lang, buttonEl) {
+const TTS_LANGS = { en: 'en-US', vi: 'vi-VN', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-PT', ru: 'ru-RU', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', ar: 'ar-SA', hi: 'hi-IN' };
+function speakText(text, lang, btn) {
     if (!text || !window.speechSynthesis) return;
-
-    if (buttonEl.classList.contains('playing')) {
-        window.speechSynthesis.cancel();
-        buttonEl.classList.remove('playing');
-        return;
-    }
-
+    const playing = btn.getAttribute('aria-pressed') === 'true';
     window.speechSynthesis.cancel();
-    document.querySelectorAll('.playing').forEach((el) => el.classList.remove('playing'));
-
-    const cleanText = text.replace(/<[^>]*>?/gm, '');
-
-    const langMap = {
-        en: 'en-US',
-        vi: 'vi-VN',
-        es: 'es-ES',
-        fr: 'fr-FR',
-        de: 'de-DE',
-        it: 'it-IT',
-        pt: 'pt-PT',
-        ru: 'ru-RU',
-        ja: 'ja-JP',
-        ko: 'ko-KR',
-        zh: 'zh-CN',
-        ar: 'ar-SA',
-        hi: 'hi-IN',
-    };
-
-    const utterance = new SpeechSynthesisUtterance(cleanText);
-    utterance.lang = langMap[lang] || 'en-US';
-
-    utterance.onstart = () => buttonEl.classList.add('playing');
-    utterance.onend = () => buttonEl.classList.remove('playing');
-    utterance.onerror = () => buttonEl.classList.remove('playing');
-
+    document.querySelectorAll('[aria-pressed="true"][data-tts]').forEach((el) => el.setAttribute('aria-pressed', 'false'));
+    if (playing) return;
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = TTS_LANGS[lang] || 'en-US';
+    btn.dataset.tts = '1';
+    utterance.onstart = () => btn.setAttribute('aria-pressed', 'true');
+    utterance.onend = utterance.onerror = () => btn.setAttribute('aria-pressed', 'false');
     window.speechSynthesis.speak(utterance);
 }
 
-speakSourceBtn.addEventListener('click', () => {
+$('speakSourceBtn').addEventListener('click', (e) => {
     const text = sourceText.value.trim();
     if (!text) return;
-
+    const btn = e.currentTarget;
     chrome.i18n.detectLanguage(text, (result) => {
         let lang = 'en';
-        if (result && result.languages && result.languages.length > 0) {
-            lang = result.languages[0].language;
-        } else {
-            if (/[가-힣]/.test(text)) lang = 'ko';
-            else if (/[぀-ヿ]/.test(text)) lang = 'ja';
-            else if (/[一-鿿]/.test(text)) lang = 'zh';
-        }
-        speakText(text, lang, speakSourceBtn);
+        if (result && result.languages && result.languages.length > 0) lang = result.languages[0].language;
+        else if (/[가-힣]/.test(text)) lang = 'ko';
+        else if (/[぀-ヿ]/.test(text)) lang = 'ja';
+        else if (/[一-鿿]/.test(text)) lang = 'zh';
+        speakText(text, lang, btn);
     });
 });
 
-// ===== OCR inline panel (idle / loading / done) =====
-ocrToggleBtn.addEventListener('click', () => {
-    const isOpen = ocrPanel.style.display !== 'none';
-    if (isOpen) {
-        ocrPanel.style.display = 'none';
-        ocrToggleBtn.classList.remove('active');
-    } else {
-        ocrPanel.style.display = 'block';
-        ocrToggleBtn.classList.add('active');
-        renderOcrPanel();
-    }
+// ===== Tabs =====
+const TABS = ['translate', 'grammar', 'image'];
+function setTab(tab, focusTab = false) {
+    currentTab = tab;
+    tabList.querySelectorAll('[role="tab"]').forEach((el) => {
+        const on = el.dataset.tab === tab;
+        el.setAttribute('aria-selected', String(on));
+        el.tabIndex = on ? 0 : -1;
+        if (on && focusTab) el.focus();
+    });
+    $('pp-main').setAttribute('aria-labelledby', `tab-${tab}`);
+    $('langRow').hidden = tab !== 'translate';
+    $('inputCard').hidden = tab === 'image';
+    mainBtn.hidden = tab === 'image';
+    $('mainBtnLabel').textContent = tab === 'grammar' ? 'Kiểm tra' : 'Dịch';
+    translateResult.hidden = tab !== 'translate';
+    grammarResult.hidden = tab !== 'grammar';
+    imagePanel.hidden = tab !== 'image';
+    sourceText.setAttribute('aria-label', tab === 'grammar' ? 'Văn bản cần kiểm tra' : 'Văn bản cần dịch');
+    if (tab === 'image') renderImage();
+}
+tabList.addEventListener('click', (e) => {
+    const t = e.target.closest('[role="tab"]');
+    if (t) setTab(t.dataset.tab);
+});
+tabList.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const i = TABS.indexOf(currentTab) + (e.key === 'ArrowRight' ? 1 : -1);
+    setTab(TABS[(i + TABS.length) % TABS.length], true);
 });
 
-function renderOcrPanel() {
-    if (ocrState === 'loading') {
-        ocrPanel.innerHTML = `
-            <div class="lp-ocr-dropzone loading">
-                <div class="lp-ocr-icon-box"><span data-icon="loader" data-icon-size="22" data-icon-class="lp-spin"></span></div>
-                <div class="lp-ocr-title">Đang trích xuất văn bản…</div>
-                <div class="lp-ocr-sub">${escapeHtml(ocrFileName)}</div>
+// ===== Shared result fragments =====
+const skeletonHtml = (label) => `
+    <div class="pp-skel">
+        <span class="skeleton" style="width:88%"></span>
+        <span class="skeleton" style="width:64%"></span>
+        <div class="pp-skel-foot"><span class="skeleton"></span><span>${label}</span></div>
+    </div>`;
+
+const errorHtml = (title, message, secondBtn) => `
+    <div class="pp-error" role="alert">
+        <span>${icon('circle-alert', { size: 16 })}</span>
+        <div>
+            <div class="pp-error-title">${title}</div>
+            <div class="pp-error-desc">${escapeHtml(message)}</div>
+            <div class="pp-error-actions">
+                ${btnText('retry', 'rotate-cw', 'Thử lại', 'secondary')}
+                ${secondBtn}
             </div>
-        `;
-    } else if (ocrState === 'done') {
-        ocrPanel.innerHTML = `
-            <div class="lp-ocr-done">
-                <div class="lp-ocr-done-header">
-                    <span class="lp-ocr-badge"><span data-icon="check" data-icon-size="13"></span>Đã trích xuất</span>
-                    <button class="lp-btn-ghost" id="ocrChangeImageBtn" type="button">
-                        <span data-icon="image" data-icon-size="14"></span>Chọn ảnh khác
-                    </button>
-                </div>
-                <div class="lp-ocr-text">${escapeHtml(ocrExtractedText)}</div>
-                <button class="lp-btn-primary lp-primary-sm lp-btn-full" id="ocrFillBtn" type="button">
-                    <span data-icon="arrow-right" data-icon-size="15"></span>
-                    Điền vào ô văn bản
-                </button>
+        </div>
+    </div>`;
+
+const emptyHtml = (ic, title, desc) => `
+    <div class="pp-empty">
+        <div class="empty-icon">${icon(ic, { size: 18 })}</div>
+        <div class="empty-title">${title}</div>
+        <div class="empty-desc">${desc}</div>
+    </div>`;
+
+function setBusy(container, busy) {
+    container.setAttribute('aria-busy', String(busy));
+    mainBtn.classList.toggle('pp-busy', busy);
+}
+
+// ===== Translate =====
+targetLang.addEventListener('change', () => chrome.storage.local.set({ savedTargetLang: targetLang.value }));
+
+function renderTranslate() {
+    const el = translateResult;
+    el.setAttribute('aria-busy', String(tr.status === 'loading'));
+    if (tr.status === 'loading') el.innerHTML = skeletonHtml('Đang dịch…');
+    else if (tr.status === 'error') el.innerHTML = errorHtml('Không dịch được', tr.error, btnText('ai', 'sparkles', 'Dịch bằng AI'));
+    else if (tr.status === 'success') el.innerHTML = translateCardHtml(tr.result);
+    else
+        el.innerHTML = emptyHtml(
+            'languages',
+            'Dịch nhanh mọi đoạn chữ',
+            'Gõ hoặc dán văn bản vào ô trên. Trên trang web, chỉ cần bôi đen chữ để dịch.'
+        );
+}
+
+function translateCardHtml(r) {
+    const isWord = Array.isArray(r.dictionary) && r.dictionary.length > 0;
+    const elapsed = r.elapsed >= 100 ? `${(r.elapsed / 1000).toLocaleString('vi', { maximumFractionDigits: 1 })} giây` : '';
+    const meta = (isWord ? ['Từ đơn'] : [langName(r.detectedLanguage), elapsed]).filter(Boolean).join(' · ');
+
+    const main = isWord
+        ? `<div class="pp-word-head">
+               <span class="pp-word">${escapeHtml(r.word)}</span>
+               <div class="pp-translation">${escapeHtml(r.text)}</div>
+           </div>
+           <div class="pp-pos">
+               ${r.dictionary
+                   .map(
+                       (g) => `<div class="pp-pos-row">
+                           <span class="pp-pos-tag">${escapeHtml(g.type)}</span>
+                           <span class="pp-pos-text">${escapeHtml((g.meanings || []).slice(0, 4).map((m) => (typeof m === 'string' ? m : m.word)).join(', '))}</span>
+                       </div>`
+                   )
+                   .join('')}
+           </div>`
+        : `<div class="pp-translation">${escapeHtml(r.text)}</div>`;
+
+    const saveBtn = r.saved
+        ? btnText('save', 'bookmark-check', 'Đã lưu', 'secondary', 'disabled')
+        : btnText('save', 'bookmark-plus', 'Lưu thẻ', 'secondary');
+
+    return `
+        <div class="pp-card">
+            <div class="pp-card-body">
+                ${main}
+                <div class="pp-meta">${sourceBadge(r.source)}<span class="pp-meta-text">${escapeHtml(meta)}</span></div>
             </div>
-        `;
+            <div class="pp-card-actions">
+                ${btnIcon('speak', 'volume-2', 'Nghe')}
+                ${btnIcon('copy', 'copy', 'Sao chép')}
+                <div class="pp-spacer"></div>
+                ${r.source !== 'ai' ? btnText('reai', 'sparkles', 'Dịch lại bằng AI') : ''}
+                ${saveBtn}
+            </div>
+        </div>`;
+}
+
+// inline = re-translate from the result card: keep the current result visible on failure.
+async function runTranslate(forceAI = false, inline = null) {
+    const text = sourceText.value.trim();
+    if (!text || tr.status === 'loading') return;
+    if (forceAI && !(await requireKey())) return;
+
+    const lang = targetLang.value;
+    if (inline) inline.classList.add('loading');
+    else {
+        tr = { status: 'loading' };
+        renderTranslate();
+    }
+    setBusy(translateResult, true);
+    const t0 = performance.now();
+    try {
+        const response = await send({ action: 'callTranslateAPI', text, targetLang: lang, forceAI });
+        const data = response.data;
+        const isObj = data && typeof data === 'object';
+        const result = {
+            text: isObj ? data.translation : String(data),
+            dictionary: isObj ? data.dictionary || null : null,
+            source: response.source,
+            detectedLanguage: response.detectedLanguage || null,
+            elapsed: Math.round(performance.now() - t0),
+            word: text,
+            saved: false,
+        };
+        tr = { status: 'success', result };
+        if (result.source === 'mymemory') await trackUsage('myMemoryChars', 'myMemoryLastDate', text.length);
+        else if (result.source === 'ai') await trackUsage('aiTranslateCount', 'aiTranslateLastDate');
+        await chrome.storage.local.set({ savedTranslationResult: result, savedSourceText: text, savedTargetLang: lang });
+    } catch (error) {
+        if (inline) lpToast('Dịch bằng AI thất bại', { type: 'error', desc: error.message });
+        else tr = { status: 'error', error: error.message };
+    } finally {
+        setBusy(translateResult, false);
+        renderTranslate();
+    }
+}
+
+async function saveCurrentFlashcard(btn) {
+    const r = tr.result;
+    if (!r || r.saved) return;
+    btn.classList.add('loading');
+    try {
+        await send({
+            action: 'saveFlashcard',
+            data: { word: r.word, translation: r.text, context: 'popup', example: r.word, dictionary: [] },
+        });
+        r.saved = true;
+        chrome.storage.local.set({ savedTranslationResult: r });
+        renderTranslate();
+        updateDueBadge();
+    } catch (error) {
+        btn.classList.remove('loading');
+        lpToast('Không lưu được thẻ', { type: 'error', desc: error.message });
+    }
+}
+
+translateResult.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'retry') runTranslate(false);
+    else if (act === 'ai') runTranslate(true);
+    else if (act === 'reai') runTranslate(true, btn);
+    else if (act === 'speak') speakText(tr.result.text, targetLang.value, btn);
+    else if (act === 'copy') copyText(tr.result.text, btn);
+    else if (act === 'save') saveCurrentFlashcard(btn);
+});
+
+// ===== Grammar =====
+function renderGrammar() {
+    const el = grammarResult;
+    el.setAttribute('aria-busy', String(gr.status === 'loading'));
+    if (gr.status === 'loading') el.innerHTML = skeletonHtml('Đang kiểm tra…');
+    else if (gr.status === 'error') el.innerHTML = errorHtml('Không kiểm tra được', gr.error, btnText('ai', 'sparkles', 'Kiểm tra bằng AI'));
+    else if (gr.status === 'success') el.innerHTML = grammarCardHtml(gr.result);
+    else
+        el.innerHTML = emptyHtml(
+            'spell-check',
+            'Kiểm tra ngữ pháp',
+            'Gõ hoặc dán câu vào ô trên rồi bấm Kiểm tra. Chỗ sai sẽ được gạch và gợi ý sửa.'
+        );
+}
+
+function grammarCardHtml({ original, corrected, source }) {
+    const groups = diffGroups(original, corrected);
+    const changes = groups.filter((g) => g.same === undefined);
+    const words = (arr) => escapeHtml(arr.join(' '));
+    const diff = groups
+        .map((g) =>
+            g.same !== undefined
+                ? escapeHtml(g.same)
+                : [g.del.length && `<del>${words(g.del)}</del>`, g.ins.length && `<ins>${words(g.ins)}</ins>`].filter(Boolean).join(' ')
+        )
+        .join(' ');
+    const issues = changes
+        .map(
+            (g) =>
+                `<div class="pp-issue"><div>${g.del.length ? `<s>${words(g.del)}</s>` : 'Thêm'} → ${
+                    g.ins.length ? `<b>${words(g.ins)}</b>` : 'bỏ'
+                }</div></div>`
+        )
+        .join('');
+    const head = changes.length
+        ? `<span>${changes.length} lỗi</span>`
+        : `<span class="pp-gram-ok">Không có lỗi</span>`;
+
+    return `
+        <div class="pp-card">
+            <div class="pp-card-body" style="padding-bottom:12px">
+                <div class="pp-gram-head">${head}<div class="pp-spacer"></div>${sourceBadge(source)}</div>
+                <div class="pp-diff diff">${diff}</div>
+                ${issues ? `<div>${issues}</div>` : ''}
+            </div>
+            <div class="pp-card-actions pp-card-actions--gram">
+                ${btnText('copy', 'copy', 'Sao chép bản sửa', 'secondary')}
+                <div class="pp-spacer"></div>
+                ${source !== 'ai' ? btnText('ai', 'sparkles', 'Kiểm tra sâu bằng AI') : ''}
+            </div>
+        </div>`;
+}
+
+async function runGrammar(forceAI = false) {
+    const text = sourceText.value.trim();
+    if (!text || gr.status === 'loading') return;
+    if (forceAI && !(await requireKey())) return;
+    gr = { status: 'loading' };
+    renderGrammar();
+    setBusy(grammarResult, true);
+    try {
+        const response = await send({ action: 'callGrammarCheckAPI', text, forceAI });
+        await trackUsage('grammarCheckCount', 'grammarLastDate');
+        gr = { status: 'success', result: { original: text, corrected: String(response.data), source: response.source || (forceAI ? 'ai' : 'languagetool') } };
+    } catch (error) {
+        gr = { status: 'error', error: error.message };
+    } finally {
+        setBusy(grammarResult, false);
+        renderGrammar();
+    }
+}
+
+grammarResult.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'retry') runGrammar(false);
+    else if (act === 'ai') runGrammar(true);
+    else if (act === 'copy') copyText(gr.result.corrected, btn);
+});
+
+mainBtn.addEventListener('click', () => (currentTab === 'grammar' ? runGrammar() : runTranslate()));
+
+// ===== Image (OCR) =====
+const fmtSize = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+
+function renderImage() {
+    const mod = $('modKey').textContent;
+    let html = '';
+    if (ocr.status === 'idle' || !ocr.url) {
+        html = `
+            <div class="pp-drop" id="dropzone" role="button" tabindex="0" aria-label="Chọn ảnh để trích xuất văn bản">
+                <div class="empty-icon">${icon('image-up', { size: 18 })}</div>
+                <div class="pp-drop-title">Kéo thả ảnh vào đây</div>
+                <div class="pp-drop-sub">hoặc dán <span class="kbd">${mod}</span> <span class="kbd">V</span> · <button type="button" data-act="pick">chọn ảnh từ máy</button></div>
+                <div class="pp-drop-hint">PNG, JPG, WebP · tối đa 10 MB</div>
+            </div>`;
     } else {
-        ocrPanel.innerHTML = `
-            <div class="lp-ocr-dropzone" id="ocrDropzone">
-                <div class="lp-ocr-icon-box"><span data-icon="upload" data-icon-size="22"></span></div>
-                <div class="lp-ocr-title">Kéo &amp; thả hoặc dán ảnh</div>
-                <div class="lp-ocr-sub${ocrError ? ' lp-ocr-error' : ''}">${
-                    ocrError ? escapeHtml(ocrError) : 'Hỗ trợ JPG, PNG, WEBP, GIF — tối đa 10MB'
-                }</div>
-            </div>
-        `;
+        html = `
+            <div class="pp-preview">
+                <img src="${escapeHtml(ocr.url)}" alt="${escapeHtml(ocr.name)}" />
+                <div class="pp-preview-bar">
+                    <span>${icon('image', { size: 14 })}</span>
+                    <span class="pp-preview-name">${escapeHtml(ocr.name)} · ${fmtSize(ocr.size)}</span>
+                    <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="remove" title="Bỏ ảnh" aria-label="Bỏ ảnh">${icon('x', { size: 14 })}</button>
+                </div>
+            </div>`;
+        if (ocr.status === 'loading') html += skeletonHtml('Đang trích xuất văn bản…');
+        else if (ocr.status === 'done')
+            html += `
+                <div class="pp-ocr-label"><span class="label-caps">Văn bản trích xuất</span>${sourceBadge(ocr.source)}</div>
+                <div class="pp-ocr-text">
+                    <div>${escapeHtml(ocr.text)}</div>
+                    <div class="pp-ocr-meta"><span>${ocr.text.length} ký tự</span>${btnIcon('copy', 'copy', 'Sao chép').replace('btn--sm', 'btn--xs')}</div>
+                </div>
+                <button class="btn btn--primary btn--block pp-primary" type="button" data-act="translate">${icon('languages', { size: 15 })}<span>Dịch văn bản này</span></button>`;
     }
-
-    renderIcons(ocrPanel);
-    attachOcrPanelListeners();
+    if (ocr.error) html += errorHtml('Không trích xuất được', ocr.error, btnText('pick', 'image', 'Chọn ảnh khác'));
+    imagePanel.innerHTML = html;
+    imagePanel.setAttribute('aria-busy', String(ocr.status === 'loading'));
 }
 
-function attachOcrPanelListeners() {
-    if (ocrState === 'idle') {
-        const dropzone = document.getElementById('ocrDropzone');
-        if (!dropzone) return;
-
-        dropzone.addEventListener('click', () => imageInput.click());
-
-        dropzone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropzone.classList.add('drag-over');
-        });
-
-        dropzone.addEventListener('dragleave', (e) => {
-            e.preventDefault();
-            dropzone.classList.remove('drag-over');
-        });
-
-        dropzone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropzone.classList.remove('drag-over');
-
-            const file = e.dataTransfer.files[0];
-            if (file && file.type.startsWith('image/')) {
-                handleImageFile(file);
-            } else {
-                ocrError = 'Vui lòng thả một file ảnh hợp lệ';
-                renderOcrPanel();
-            }
-        });
-    } else if (ocrState === 'done') {
-        document.getElementById('ocrChangeImageBtn')?.addEventListener('click', () => {
-            ocrState = 'idle';
-            ocrError = '';
-            imageInput.value = '';
-            renderOcrPanel();
-        });
-
-        document.getElementById('ocrFillBtn')?.addEventListener('click', () => {
-            sourceText.value = ocrExtractedText;
-            updateCharCount();
-            updateTranslateButtonState();
-            chrome.storage.local.set({ savedSourceText: sourceText.value });
-
-            ocrState = 'idle';
-            ocrPanel.style.display = 'none';
-            ocrToggleBtn.classList.remove('active');
-            sourceText.focus();
-        });
+imagePanel.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    const act = btn ? btn.dataset.act : e.target.closest('#dropzone') ? 'pick' : null;
+    if (act === 'pick') imageInput.click();
+    else if (act === 'remove') {
+        ocr = { status: 'idle' };
+        imageInput.value = '';
+        renderImage();
+    } else if (act === 'retry') ocr.url ? extractText() : imageInput.click();
+    else if (act === 'copy') copyText(ocr.text, btn);
+    else if (act === 'translate') {
+        setSourceText(ocr.text);
+        chrome.storage.local.set({ savedSourceText: sourceText.value });
+        setTab('translate');
+        runTranslate();
     }
-}
+});
+imagePanel.addEventListener('keydown', (e) => {
+    if (e.target.id === 'dropzone' && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        imageInput.click();
+    }
+});
+imagePanel.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    $('dropzone')?.classList.add('is-over');
+});
+imagePanel.addEventListener('dragleave', () => $('dropzone')?.classList.remove('is-over'));
+imagePanel.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) handleImageFile(file);
+    else {
+        ocr = { status: 'idle', error: 'Vui lòng thả một file ảnh hợp lệ.' };
+        renderImage();
+    }
+});
 
 imageInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
@@ -454,545 +671,97 @@ imageInput.addEventListener('change', (e) => {
 });
 
 document.addEventListener('paste', (e) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-
-    for (const item of items) {
-        if (item.type.startsWith('image/')) {
-            e.preventDefault();
-            const file = item.getAsFile();
-            if (file) {
-                ocrPanel.style.display = 'block';
-                ocrToggleBtn.classList.add('active');
-                handleImageFile(file);
-            }
-            return;
-        }
+    for (const item of e.clipboardData?.items || []) {
+        if (!item.type.startsWith('image/')) continue;
+        const file = item.getAsFile();
+        if (!file) return;
+        e.preventDefault();
+        setTab('image');
+        handleImageFile(file);
+        return;
     }
 });
 
 function handleImageFile(file) {
     if (file.size > 10 * 1024 * 1024) {
-        ocrState = 'idle';
-        ocrError = 'Kích thước ảnh phải nhỏ hơn 10MB';
-        renderOcrPanel();
+        ocr = { status: 'idle', error: 'Kích thước ảnh phải nhỏ hơn 10 MB.' };
+        renderImage();
         return;
     }
-
-    ocrFileName = file.name || '';
-
     const reader = new FileReader();
-
-    reader.onload = (e) => {
-        ocrState = 'loading';
-        ocrError = '';
-        renderOcrPanel();
-        extractTextFromImage(e.target.result);
+    reader.onload = () => {
+        ocr = { status: 'loading', url: reader.result, name: file.name || 'ảnh dán.png', size: file.size };
+        extractText();
     };
-
     reader.onerror = () => {
-        ocrState = 'idle';
-        ocrError = 'Không thể đọc file ảnh';
-        renderOcrPanel();
+        ocr = { status: 'idle', error: 'Không thể đọc file ảnh.' };
+        renderImage();
     };
-
     reader.readAsDataURL(file);
 }
 
-async function extractTextFromImage(imageData) {
+async function extractText() {
+    ocr = { ...ocr, status: 'loading', error: '' };
+    renderImage();
     try {
-        const text = await extractTextWithGemini(imageData);
-        if (text && text.trim()) {
-            ocrExtractedText = text.trim();
-            ocrState = 'done';
-        } else {
-            ocrState = 'idle';
-            ocrError = 'Không tìm thấy văn bản trong ảnh';
-        }
+        const response = await send({ action: 'callExtractTextAPI', imageData: ocr.url });
+        const text = String(response.data || '').trim();
+        if (text) ocr = { ...ocr, status: 'done', text, source: response.source || 'ai' };
+        else ocr = { ...ocr, status: 'error', error: 'Không tìm thấy văn bản trong ảnh.' };
     } catch (error) {
-        ocrState = 'idle';
-        ocrError = error.message || 'Trích xuất ảnh thất bại';
+        ocr = { ...ocr, status: 'error', error: error.message || 'Trích xuất ảnh thất bại.' };
     }
-    renderOcrPanel();
+    renderImage();
 }
 
-function extractTextWithGemini(imageData) {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(
-            { action: 'callExtractTextAPI', imageData },
-            (response) => {
-                if (chrome.runtime.lastError) {
-                    reject(new Error(chrome.runtime.lastError.message));
-                    return;
-                }
-                if (response && response.success) {
-                    resolve(response.data);
-                } else {
-                    reject(new Error(response ? response.error : 'Unknown error'));
-                }
-            }
-        );
-    });
-}
-
-// ===== Tabs =====
-lpTabs.querySelectorAll('.lp-tab').forEach((btn) => {
-    btn.addEventListener('click', () => setTab(btn.dataset.tab));
-});
-
-function setTab(tab) {
-    currentTab = tab;
-    lpTabs.querySelectorAll('.lp-tab').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tab === tab);
-    });
-
-    translateAction.style.display = tab === 'translate' ? 'flex' : 'none';
-    grammarAction.style.display = tab === 'grammar' ? 'flex' : 'none';
-
-    translateResultCard.style.display =
-        tab === 'translate' && lastTranslationResult ? 'block' : 'none';
-    grammarResultCard.style.display =
-        tab === 'grammar' && lastGrammarResult ? 'block' : 'none';
-}
-
-// ===== Translate flow =====
-targetLang.addEventListener('change', () => {
-    chrome.storage.local.set({ savedTargetLang: targetLang.value });
-});
-
-translateBtn.addEventListener('click', async () => {
-    const text = sourceText.value.trim();
-    if (!text) return;
-
-    setButtonLoading(translateBtn, true, 'Đang dịch…');
-
-    try {
-        const response = await translateText(text, targetLang.value);
-        await applyTranslationResponse(response, text);
-    } catch (error) {
-        lastTranslationResult = null;
-        renderTranslateResult({ state: 'error', message: error.message });
-    } finally {
-        setButtonLoading(translateBtn, false, 'Dịch', 'languages');
+// ===== Keyboard =====
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        if (currentTab === 'image') imagePanel.querySelector('[data-act="translate"]')?.click();
+        else mainBtn.click();
+    } else if (e.key === 'Escape' && e.target === sourceText && sourceText.value) {
+        e.preventDefault();
+        clearInput();
     }
-});
-
-// Parse a translate API response, render it, track usage and persist state.
-// Shared by the main translate flow and the "Dịch lại bằng AI" button.
-async function applyTranslationResponse(response, text) {
-    const source = response.source;
-    const detectedLanguage = response.detectedLanguage || null;
-    const resData = response.data;
-
-    let resultText = '';
-    let dictionary = null;
-    if (typeof resData === 'object' && resData.dictionary) {
-        resultText = resData.translation;
-        dictionary = resData.dictionary;
-    } else {
-        resultText = String(resData);
-    }
-
-    lastTranslationResult = { text: resultText, source, detectedLanguage, dictionary };
-    flashcardSaved = false;
-    renderTranslateResult({ state: 'result', ...lastTranslationResult });
-
-    if (source === 'mymemory') {
-        await trackMyMemoryUsage(text.length);
-    } else if (source === 'ai') {
-        await trackUsage('aiTranslateCount', 'aiTranslateLastDate');
-    }
-
-    await chrome.storage.local.set({
-        savedTranslationResult: lastTranslationResult,
-        savedSourceText: text,
-        savedTargetLang: targetLang.value,
-    });
-}
-
-function translateText(text, targetLangCode, forceAI = false) {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(
-            { action: 'callTranslateAPI', text, targetLang: targetLangCode, forceAI },
-            (response) => {
-                if (chrome.runtime.lastError) {
-                    reject(new Error(chrome.runtime.lastError.message));
-                    return;
-                }
-                if (response && response.success) {
-                    resolve(response);
-                } else {
-                    reject(new Error(response ? response.error : 'Unknown error'));
-                }
-            }
-        );
-    });
-}
-
-async function trackMyMemoryUsage(charsUsed) {
-    try {
-        const data = await chrome.storage.local.get(['myMemoryChars', 'myMemoryLastDate']);
-        const today = new Date().toDateString();
-
-        if (data.myMemoryLastDate !== today) {
-            await chrome.storage.local.set({
-                myMemoryChars: charsUsed,
-                myMemoryLastDate: today,
-            });
-        } else {
-            await chrome.storage.local.set({
-                myMemoryChars: (data.myMemoryChars || 0) + charsUsed,
-            });
-        }
-    } catch (error) {
-        console.error('Failed to track MyMemory usage:', error);
-    }
-}
-
-async function trackUsage(countKey, dateKey) {
-    try {
-        const data = await chrome.storage.local.get([countKey, dateKey]);
-        const today = new Date().toDateString();
-
-        if (data[dateKey] !== today) {
-            await chrome.storage.local.set({ [countKey]: 1, [dateKey]: today });
-        } else {
-            await chrome.storage.local.set({ [countKey]: (data[countKey] || 0) + 1 });
-        }
-    } catch (error) {
-        console.error('Failed to track usage:', error);
-    }
-}
-
-function renderTranslateResult({ state, text, source, detectedLanguage, dictionary, message }) {
-    if (state === 'error') {
-        translateResultCard.innerHTML = `
-            <div class="lp-result-error">
-                <span class="lp-result-error-icon" data-icon="alert-triangle" data-icon-size="16"></span>
-                <span>${escapeHtml(message)}</span>
-            </div>
-        `;
-        translateResultCard.style.display = 'block';
-        renderIcons(translateResultCard);
-        return;
-    }
-
-    const badgeClass =
-        source === 'mymemory' ? 'lp-badge-mymemory' : source === 'google_dict' ? 'lp-badge-google' : 'lp-badge-ai';
-    const badgeLabel =
-        source === 'mymemory' ? 'MyMemory' : source === 'google_dict' ? 'Google Dictionary' : 'AI';
-
-    let dictHtml = '';
-    if (dictionary && dictionary.length > 0) {
-        dictHtml = '<div class="lp-dict">';
-        dictionary.forEach((group) => {
-            dictHtml += `<div class="lp-dict-group"><div class="lp-dict-type">${escapeHtml(group.type)}</div>`;
-            group.meanings.forEach((item) => {
-                const related =
-                    item.related && item.related.length > 0
-                        ? `<div class="lp-dict-related">${escapeHtml(item.related.join(', '))}</div>`
-                        : '';
-                dictHtml += `
-                    <div class="lp-dict-item">
-                        <div class="lp-dict-badge">${escapeHtml(item.word)}</div>
-                        ${related}
-                    </div>
-                `;
-            });
-            dictHtml += '</div>';
-        });
-        dictHtml += '</div>';
-    }
-
-    const targetName = targetLang.selectedOptions[0]?.textContent || targetLang.value;
-    const sourceName = detectedLanguage || 'Tự động';
-
-    // Offer an AI re-translation when the result came from a non-AI source.
-    const aiBtnHtml =
-        source !== 'ai'
-            ? `<button class="lp-btn-ghost lp-retranslate-btn" id="retranslateBtn" type="button">
-                    <span data-icon="sparkle" data-icon-size="14" data-icon-fill="currentColor"></span>
-                    <span class="lp-retranslate-label">Dịch lại bằng AI</span>
-                </button>`
-            : '';
-
-    translateResultCard.innerHTML = `
-        <div class="lp-result-header">
-            <span class="lp-badge ${badgeClass}">${badgeLabel}</span>
-            <div class="lp-result-actions">
-                <button class="lp-icon-btn" id="speakResultBtn" type="button" title="Nghe">
-                    <span data-icon="volume" data-icon-size="18"></span>
-                </button>
-                <button class="lp-icon-btn" id="copyResultBtn" type="button" title="Sao chép">
-                    <span data-icon="copy" data-icon-size="18"></span>
-                </button>
-                <button class="lp-save-btn${flashcardSaved ? ' saved' : ''}" id="saveFlashcardBtn" type="button" title="Lưu Flashcard">
-                    <span data-icon="star" data-icon-size="18" data-icon-fill="${flashcardSaved ? 'currentColor' : 'none'}"></span>
-                </button>
-            </div>
-        </div>
-        <div class="lp-result-body">${escapeHtml(text).replace(/\n/g, '<br>')}</div>
-        ${dictHtml}
-        <div class="lp-result-footer">
-            <span>${escapeHtml(sourceName)} → ${escapeHtml(targetName)}</span>
-            <span id="flashcardSavedLabel" class="lp-result-saved" style="${flashcardSaved ? '' : 'display:none'}">✓ Đã lưu Flashcard</span>
-        </div>
-        ${aiBtnHtml}
-    `;
-
-    translateResultCard.style.display = 'block';
-    renderIcons(translateResultCard);
-    attachTranslateResultListeners(text);
-}
-
-function attachTranslateResultListeners(resultText) {
-    const speakResultBtn = document.getElementById('speakResultBtn');
-    const copyResultBtn = document.getElementById('copyResultBtn');
-    const saveFlashcardBtn = document.getElementById('saveFlashcardBtn');
-
-    speakResultBtn.addEventListener('click', () => {
-        speakText(resultText, targetLang.value, speakResultBtn);
-    });
-
-    copyResultBtn.addEventListener('click', async () => {
-        try {
-            await navigator.clipboard.writeText(resultText);
-            setIcon(copyResultBtn.querySelector('span'), 'check', { size: 18 });
-            setTimeout(() => {
-                setIcon(copyResultBtn.querySelector('span'), 'copy', { size: 18 });
-            }, 1400);
-        } catch (error) {
-            console.error('Copy failed:', error);
-        }
-    });
-
-    const retranslateBtn = document.getElementById('retranslateBtn');
-    if (retranslateBtn) {
-        const flashBtnError = (msg) => {
-            retranslateBtn.disabled = false;
-            const label = retranslateBtn.querySelector('.lp-retranslate-label');
-            if (!label) return;
-            label.textContent = msg;
-            setTimeout(() => {
-                label.textContent = 'Dịch lại bằng AI';
-            }, 2500);
-        };
-
-        retranslateBtn.addEventListener('click', async () => {
-            const text = sourceText.value.trim();
-            if (!text) return;
-
-            if (!(await hasGeminiKey())) {
-                flashBtnError('Cần API key — mở Cài đặt');
-                return;
-            }
-
-            retranslateBtn.disabled = true;
-            const label = retranslateBtn.querySelector('.lp-retranslate-label');
-            if (label) label.textContent = 'Đang dịch bằng AI…';
-
-            try {
-                // Success re-renders the whole result card (AI button hides).
-                const response = await translateText(text, targetLang.value, true);
-                await applyTranslationResponse(response, text);
-            } catch (error) {
-                // Keep the existing translation, surface the error on the button.
-                flashBtnError(`Lỗi: ${error.message}`);
-            }
-        });
-    }
-
-    saveFlashcardBtn.addEventListener('click', async () => {
-        if (flashcardSaved) return;
-
-        try {
-            await saveFlashcard({
-                word: sourceText.value.trim(),
-                translation: resultText,
-                context: 'popup',
-                example: sourceText.value.trim(),
-                dictionary: [],
-            });
-
-            flashcardSaved = true;
-            saveFlashcardBtn.classList.add('saved');
-            setIcon(saveFlashcardBtn.querySelector('span'), 'star', { size: 18, fill: 'currentColor' });
-            const label = document.getElementById('flashcardSavedLabel');
-            if (label) label.style.display = '';
-        } catch (error) {
-            console.error('Save flashcard failed:', error);
-        }
-    });
-}
-
-function saveFlashcard(data) {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage({ action: 'saveFlashcard', data }, (response) => {
-            if (chrome.runtime.lastError) {
-                reject(new Error(chrome.runtime.lastError.message));
-                return;
-            }
-            if (response && response.success) {
-                resolve(response.data);
-            } else {
-                reject(new Error(response ? response.error : 'Unknown error'));
-            }
-        });
-    });
-}
-
-// ===== Grammar flow =====
-grammarBtn.addEventListener('click', async () => {
-    const text = sourceText.value.trim();
-    if (!text) return;
-
-    setButtonLoading(grammarBtn, true, 'Đang kiểm tra…');
-
-    try {
-        const correctedText = await checkGrammar(text);
-        lastGrammarResult = { original: text, corrected: correctedText };
-        renderGrammarResult({ state: 'result', ...lastGrammarResult });
-    } catch (error) {
-        lastGrammarResult = null;
-        renderGrammarResult({ state: 'error', message: error.message });
-    } finally {
-        setButtonLoading(grammarBtn, false, 'Kiểm tra ngữ pháp', 'check');
-    }
-});
-
-function checkGrammar(text) {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage({ action: 'callGrammarCheckAPI', text }, async (response) => {
-            if (chrome.runtime.lastError) {
-                reject(new Error(chrome.runtime.lastError.message));
-                return;
-            }
-            if (response && response.success) {
-                await trackUsage('grammarCheckCount', 'grammarLastDate');
-                resolve(response.data);
-            } else {
-                reject(new Error(response ? response.error : 'Unknown error'));
-            }
-        });
-    });
-}
-
-function renderGrammarResult({ state, original, corrected, message }) {
-    if (state === 'error') {
-        grammarResultCard.innerHTML = `
-            <div class="lp-result-error">
-                <span class="lp-result-error-icon" data-icon="alert-triangle" data-icon-size="16"></span>
-                <span>${escapeHtml(message)}</span>
-            </div>
-        `;
-        grammarResultCard.style.display = 'block';
-        renderIcons(grammarResultCard);
-        return;
-    }
-
-    const diff = diffWords(original, corrected);
-    let diffHtml = '';
-    let changeCount = 0;
-    let inChangeGroup = false;
-
-    diff.forEach((part) => {
-        const value = escapeHtml(part.value);
-        if (part.added) {
-            diffHtml += `<span class="lp-add">${value}</span> `;
-            if (!inChangeGroup) {
-                changeCount++;
-                inChangeGroup = true;
-            }
-        } else if (part.removed) {
-            diffHtml += `<span class="lp-del">${value}</span> `;
-            if (!inChangeGroup) {
-                changeCount++;
-                inChangeGroup = true;
-            }
-        } else {
-            diffHtml += value + ' ';
-            inChangeGroup = false;
-        }
-    });
-
-    const badgeHtml =
-        changeCount > 0
-            ? `<span class="lp-badge lp-badge-warning">${changeCount} chỗ cần sửa</span>`
-            : `<span class="lp-badge lp-badge-success">Không có lỗi</span>`;
-
-    grammarResultCard.innerHTML = `
-        <div class="lp-result-header">
-            ${badgeHtml}
-            <div class="lp-result-actions">
-                <button class="lp-btn-ghost" id="copyCorrectedBtn" type="button">
-                    <span data-icon="copy" data-icon-size="14"></span>
-                    Copy bản đã sửa
-                </button>
-            </div>
-        </div>
-        <div class="lp-result-body lp-diff">${diffHtml}</div>
-    `;
-
-    grammarResultCard.style.display = 'block';
-    renderIcons(grammarResultCard);
-
-    document.getElementById('copyCorrectedBtn').addEventListener('click', async () => {
-        try {
-            await navigator.clipboard.writeText(corrected);
-            const btn = document.getElementById('copyCorrectedBtn');
-            setIcon(btn.querySelector('span'), 'check', { size: 14 });
-            setTimeout(() => setIcon(btn.querySelector('span'), 'copy', { size: 14 }), 1400);
-        } catch (error) {
-            console.error('Copy failed:', error);
-        }
-    });
-}
-
-// ===== Footer nav =====
-openSettingsBtn.addEventListener('click', () => {
-    chrome.tabs.create({ url: 'pages/settings/settings.html' });
-});
-
-openFlashcardsBtn.addEventListener('click', () => {
-    chrome.tabs.create({ url: 'pages/flashcards/flashcards.html' });
-});
-
-openHistoryBtn.addEventListener('click', () => {
-    chrome.tabs.create({ url: 'pages/history/history.html' });
 });
 
 // ===== Init =====
 document.addEventListener('DOMContentLoaded', async () => {
     renderIcons();
+    if (!/Mac|iPhone|iPad/.test(navigator.platform)) $('modKey').textContent = 'Ctrl';
 
-    const { globalTheme } = await chrome.storage.local.get('globalTheme');
-    applyTheme(globalTheme === 'dark' ? 'dark' : 'light');
-
-    await updateApiKeyBanner();
-
-    const { geminiModel } = await chrome.storage.local.get('geminiModel');
-    updateModelBadge(geminiModel);
-
-    const { savedSourceText, savedTargetLang, savedTranslationResult } = await chrome.storage.local.get([
+    updateApiKeyBanner();
+    updateDueBadge();
+    const { geminiModel, savedSourceText, savedTargetLang, savedTranslationResult } = await chrome.storage.local.get([
+        'geminiModel',
         'savedSourceText',
         'savedTargetLang',
         'savedTranslationResult',
     ]);
-
+    updateModelBadge(geminiModel);
     if (savedTargetLang) targetLang.value = savedTargetLang;
 
     const selectedText = await getSelectedText();
-    if (selectedText) {
-        sourceText.value = selectedText;
-    } else if (savedSourceText) {
-        sourceText.value = savedSourceText;
-        if (savedTranslationResult) {
-            lastTranslationResult = savedTranslationResult;
-            renderTranslateResult({ state: 'result', ...lastTranslationResult });
+    if (selectedText) setSourceText(selectedText);
+    else if (savedSourceText) {
+        setSourceText(savedSourceText);
+        if (savedTranslationResult && savedTranslationResult.text) {
+            tr = { status: 'success', result: { word: savedSourceText.trim(), ...savedTranslationResult } };
         }
     }
 
-    updateCharCount();
-    updateTranslateButtonState();
+    updateInputState();
+    renderTranslate();
+    renderGrammar();
     setTab('translate');
+    sourceText.focus();
+
+    // Side panel stays open: pick up a new page selection whenever the user comes back to it.
+    if (!isPopup) {
+        window.addEventListener('focus', async () => {
+            const text = await getSelectedText();
+            if (text && text !== sourceText.value) setSourceText(text);
+        });
+    }
 });

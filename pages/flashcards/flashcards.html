@@ -3,116 +3,117 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Lingo — Flashcards</title>
-        <link rel="stylesheet" href="../../shared/theme.css" />
-        <link rel="stylesheet" href="../../shared/page.css" />
+        <title>Lingo — Thẻ từ</title>
+        <link rel="stylesheet" href="../../shared/tokens.css" />
+        <link rel="stylesheet" href="../../shared/components.css" />
         <link rel="stylesheet" href="flashcards.css" />
     </head>
 
-    <body class="lp-page">
-        <header class="lp-page-header">
-            <div class="lp-page-logo">
-                <div class="lp-page-logo-mark">
-                    <span data-icon="languages" data-icon-size="18"></span>
-                </div>
+    <body class="lp-base">
+        <nav class="app-nav">
+            <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark"><span data-icon="languages"></span></span>Lingo</a>
+            <a class="app-nav-item" href="../flashcards/flashcards.html" aria-current="page"><span data-icon="layers"></span>Thẻ từ<span class="badge-count" data-due-badge hidden></span></a>
+            <a class="app-nav-item" href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
+            <a class="app-nav-item" href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+            <span class="app-nav-spacer"></span>
+            <button class="btn btn--ghost btn-icon" id="themeToggleBtn" type="button" aria-label="Đổi giao diện sáng/tối"><span data-icon="sun-moon"></span></button>
+        </nav>
+
+        <main class="page fc-page">
+            <header class="page-header fc-header">
                 <div>
-                    <div class="lp-page-logo-title">Lingo</div>
-                    <div class="lp-page-logo-subtitle">Flashcards</div>
+                    <h1 class="page-title">Thẻ từ</h1>
+                    <p class="page-desc">Lưu từ khi dịch, ôn theo lịch lặp lại ngắt quãng.</p>
+                </div>
+                <span class="fc-count fc-count--mobile" data-count></span>
+            </header>
+
+            <div class="fc-toolbar">
+                <label class="field fc-search">
+                    <span class="field-icon" data-icon="search"></span>
+                    <input type="search" id="searchInput" class="input" placeholder="Tìm từ hoặc nghĩa…" autocomplete="off" aria-label="Tìm từ hoặc nghĩa" />
+                    <span class="kbd fc-search-kbd" aria-hidden="true">/</span>
+                </label>
+                <span class="fc-count" data-count></span>
+                <span class="fc-spacer"></span>
+                <div class="fc-io">
+                    <button class="btn btn--secondary" id="importBtn" type="button"><span data-icon="upload"></span>Nhập</button>
+                    <button class="btn btn--secondary" id="exportBtn" type="button"><span data-icon="download"></span>Xuất JSON</button>
+                </div>
+                <div class="fc-more">
+                    <button class="btn btn--secondary btn-icon" id="moreBtn" type="button" aria-label="Nhập / Xuất" aria-haspopup="menu" aria-expanded="false"><span data-icon="ellipsis"></span></button>
+                    <div class="fc-menu" id="moreMenu" role="menu" hidden>
+                        <button class="fc-menu-item" role="menuitem" type="button" data-act="import"><span data-icon="upload"></span>Nhập từ file JSON</button>
+                        <button class="fc-menu-item" role="menuitem" type="button" data-act="export"><span data-icon="download"></span>Xuất JSON</button>
+                    </div>
+                </div>
+                <button class="btn btn--primary fc-study" id="studyBtn" type="button"><span data-icon="graduation-cap"></span><span id="studyLabel">Học ngay</span></button>
+            </div>
+
+            <!-- Loading -->
+            <div class="fc-grid" id="loadingState" aria-busy="true" aria-label="Đang tải thẻ từ">
+                <div class="fc-skel"><span class="skeleton" style="width:56px"></span><span class="skeleton" style="width:60%;height:20px;margin-top:16px"></span><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:70%"></span></div>
+                <div class="fc-skel"><span class="skeleton" style="width:56px"></span><span class="skeleton" style="width:50%;height:20px;margin-top:16px"></span><span class="skeleton" style="width:85%"></span><span class="skeleton" style="width:60%"></span></div>
+                <div class="fc-skel"><span class="skeleton" style="width:56px"></span><span class="skeleton" style="width:65%;height:20px;margin-top:16px"></span><span class="skeleton" style="width:80%"></span><span class="skeleton" style="width:50%"></span></div>
+                <div class="fc-skel"><span class="skeleton" style="width:56px"></span><span class="skeleton" style="width:45%;height:20px;margin-top:16px"></span><span class="skeleton" style="width:90%"></span><span class="skeleton" style="width:65%"></span></div>
+            </div>
+
+            <!-- Empty -->
+            <div class="fc-empty" id="emptyState" hidden>
+                <div class="empty">
+                    <div class="empty-icon"><span data-icon="layers"></span></div>
+                    <div class="empty-title">Chưa có thẻ từ nào</div>
+                    <p class="empty-desc">Bôi đen một từ trên trang bất kỳ rồi bấm “Lưu thẻ”, hoặc nhập danh sách từ file JSON.</p>
+                    <div class="empty-actions">
+                        <button class="btn btn--primary" id="emptyImportBtn" type="button"><span data-icon="file-up"></span>Nhập từ file</button>
+                        <button class="btn btn--ghost" id="formatBtn" type="button">Xem định dạng file</button>
+                    </div>
                 </div>
             </div>
-            <div class="lp-page-header-actions">
-                <nav class="lp-page-nav">
-                    <button class="lp-page-nav-btn" id="openSettingsBtn" type="button" title="Settings">
-                        <span data-icon="settings" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">Settings</span>
-                    </button>
-                    <button class="lp-page-nav-btn active" type="button" title="Flashcards">
-                        <span data-icon="layers" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">Flashcards</span>
-                    </button>
-                    <button class="lp-page-nav-btn" id="openHistoryBtn" type="button" title="History">
-                        <span data-icon="clock" data-icon-size="16"></span>
-                        <span class="lp-page-nav-btn-label">History</span>
-                    </button>
-                </nav>
-                <button class="lp-page-theme-toggle" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối">
-                    <span id="themeIcon" data-icon="moon" data-icon-size="16"></span>
-                </button>
-            </div>
-        </header>
 
-        <main class="lp-page-container is-wide">
-            <!-- Toolbar: search + count + study -->
-            <div class="lp-fc-toolbar" id="toolbar" style="display: none;">
-                <div class="lp-fc-search">
-                    <span class="lp-fc-search-icon" data-icon="search" data-icon-size="16"></span>
-                    <input
-                        type="text"
-                        id="searchInput"
-                        class="lp-input"
-                        placeholder="Tìm theo từ, nghĩa, ví dụ hoặc nguồn..."
-                        autocomplete="off"
-                    />
-                    <button class="lp-fc-search-clear" id="searchClear" type="button" title="Xóa" style="display: none;">
-                        <span data-icon="x" data-icon-size="14"></span>
-                    </button>
+            <!-- No results -->
+            <div class="fc-empty" id="noResultsState" hidden>
+                <div class="empty">
+                    <div class="empty-icon"><span data-icon="search-x"></span></div>
+                    <div class="empty-title">Không tìm thấy thẻ nào</div>
+                    <p class="empty-desc">Thử một từ khoá khác.</p>
+                    <div class="empty-actions">
+                        <button class="btn btn--secondary" id="clearSearchBtn" type="button">Xoá tìm kiếm</button>
+                    </div>
                 </div>
-                <span id="cardCount" class="lp-badge lp-badge-mymemory">0 cards</span>
-                <button class="lp-btn-ghost lp-fc-study-btn" id="studyModeBtn" type="button" title="Bắt đầu học" style="display: none;">
-                    <span data-icon="zap" data-icon-size="14"></span>
-                    <span>Study</span>
-                    <span id="dueBadge" class="lp-badge lp-badge-ai">0</span>
-                </button>
             </div>
 
-            <!-- Loading state -->
-            <div id="loadingState" class="lp-fc-state">
-                <div class="lp-fc-state-icon">
-                    <span data-icon="loader" data-icon-size="28" data-icon-class="lp-spin"></span>
-                </div>
-                <p>Đang tải bộ từ vựng của bạn...</p>
-            </div>
+            <div class="fc-grid" id="flashcardGrid" hidden></div>
 
-            <!-- Empty state -->
-            <div id="emptyState" class="lp-fc-state" style="display: none;">
-                <div class="lp-fc-state-icon">
-                    <span data-icon="inbox" data-icon-size="28"></span>
-                </div>
-                <h2>Bộ sưu tập của bạn đang trống</h2>
-                <p>Dịch từ trên bất kỳ trang web nào và nhấn nút Lưu để thêm vào đây.</p>
-            </div>
-
-            <!-- No results state -->
-            <div id="noResultsState" class="lp-fc-state" style="display: none;">
-                <div class="lp-fc-state-icon">
-                    <span data-icon="search-x" data-icon-size="28"></span>
-                </div>
-                <h2>Không tìm thấy flashcard nào</h2>
-                <p>Thử một từ khóa khác.</p>
-            </div>
-
-            <!-- Flashcards Grid -->
-            <div id="flashcardGrid" class="lp-fc-grid" style="display: none;">
-                <!-- Cards will be populated here via JavaScript -->
-            </div>
-
-            <!-- Pagination -->
-            <div class="lp-fc-pagination" id="pagination" style="display: none;">
-                <button class="lp-fc-page-btn" id="prevPageBtn" type="button" title="Trang trước">
-                    <span data-icon="chevron-left" data-icon-size="16"></span>
-                </button>
-                <span class="lp-fc-page-indicator" id="pageIndicator">Page 1 / 1</span>
-                <button class="lp-fc-page-btn" id="nextPageBtn" type="button" title="Trang sau">
-                    <span data-icon="chevron-right" data-icon-size="16"></span>
-                </button>
+            <div class="fc-pagination" id="pagination" hidden>
+                <span class="fc-page-info" id="pageInfo"></span>
+                <div class="fc-pages" id="pageButtons"></div>
             </div>
         </main>
 
-        <div id="toast" class="lp-toast">
-            <span id="toast-message"></span>
-        </div>
+        <!-- Detail drawer -->
+        <div class="fc-scrim" id="drawerScrim" hidden></div>
+        <aside class="fc-drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerWord" hidden>
+            <div class="fc-drawer-head">
+                <span class="fc-drawer-title">Chi tiết từ</span>
+                <span class="fc-spacer"></span>
+                <button class="btn btn--ghost btn--sm btn-icon" id="drawerEdit" type="button" aria-label="Sửa câu ví dụ"><span data-icon="pencil"></span></button>
+                <button class="btn btn--ghost btn--sm btn-icon" id="drawerDelete" type="button" aria-label="Xoá thẻ"><span data-icon="trash-2"></span></button>
+                <button class="btn btn--ghost btn--sm btn-icon" id="drawerClose" type="button" aria-label="Đóng (Esc)"><span data-icon="x"></span></button>
+            </div>
+            <div class="fc-drawer-body" id="drawerBody"></div>
+        </aside>
+
+        <nav class="app-tabbar">
+            <a href="../flashcards/flashcards.html" aria-current="page"><span class="fc-tab-icon"><span data-icon="layers"></span><span class="badge-count" data-due-badge hidden></span></span>Thẻ từ</a>
+            <a href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
+            <a href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+        </nav>
+
+        <input type="file" id="importFileInput" accept=".json,application/json" hidden />
 
         <script src="../../shared/icons.js"></script>
+        <script src="../../shared/ui.js"></script>
         <script src="flashcards.js"></script>
     </body>
 </html>

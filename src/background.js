@@ -1,5 +1,43 @@
 // Background service worker
 
+// FSRS scheduler (defines self.FSRS). Classic SW: path resolves relative to this script's URL.
+importScripts('../shared/fsrs.js');
+
+// ========== ON-DEVICE CHROME AI (via offscreen document) ==========
+// Translator / LanguageDetector / Prompt API don't exist in service workers,
+// so shared/local-ai.js runs in a hidden offscreen page. Returns null when unavailable.
+let offscreenCreating = null;
+async function runLocalAI(action, payload, timeoutMs = 8000) {
+    try {
+        if (!chrome.offscreen) return null;
+        if (!(await chrome.offscreen.hasDocument())) {
+            offscreenCreating ??= chrome.offscreen
+                .createDocument({
+                    url: 'pages/offscreen/offscreen.html',
+                    reasons: ['DOM_PARSER'],
+                    justification: 'Run Chrome built-in on-device AI (Translator/Prompt API), unavailable in service workers',
+                })
+                .finally(() => (offscreenCreating = null));
+            await offscreenCreating;
+        }
+        const res = await Promise.race([
+            chrome.runtime.sendMessage({ target: 'offscreen', action, ...payload }),
+            new Promise((r) => setTimeout(() => r(null), timeoutMs)),
+        ]);
+        return res?.success ? res.data : null;
+    } catch (e) {
+        console.log('[AI Translator] On-device AI unavailable:', e.message);
+        return null;
+    }
+}
+
+async function translateOnDevice(text, targetLang) {
+    const data = await runLocalAI('localTranslate', { text, targetLang });
+    return data
+        ? { success: true, data: data.translation, detectedLanguage: data.detectedLanguage, source: 'chrome' }
+        : { success: false, error: 'Chrome on-device translation unavailable' };
+}
+
 // Helper function to fetch with timeout
 async function fetchWithTimeout(resource, options = {}) {
     const { timeout = 8000 } = options;
@@ -21,9 +59,16 @@ async function fetchWithTimeout(resource, options = {}) {
 }
 
 // Helper: Get selected Gemini model from storage
+// Keep in sync with the `selected` option in settings.html and popup.js's badge fallback.
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+// Shut down or limited to legacy users → silently move saved settings to the default.
+// ponytail: hand-maintained list; check aistudio.google.com/docs/deprecations when models change.
+const RETIRED_GEMINI_MODELS = /^gemini-(1\.|2\.0|2\.5-(pro|flash)$|3-pro-preview|3\.1-flash-lite-preview)/;
+
 async function getGeminiModel() {
-    const data = await chrome.storage.local.get('geminiModel');
-    return data.geminiModel || 'gemini-1.5-flash-lite';
+    const { geminiModel } = await chrome.storage.local.get('geminiModel');
+    if (!geminiModel || RETIRED_GEMINI_MODELS.test(geminiModel)) return DEFAULT_GEMINI_MODEL;
+    return geminiModel;
 }
 
 // ========== GEMINI API KEY MANAGER (multi-key + auto rotation) ==========
@@ -97,10 +142,10 @@ async function callGeminiAPI(body, { timeout = 15000 } = {}) {
     for (const key of keys) {
         try {
             const response = await fetchWithTimeout(
-                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
                 {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
                     body: JSON.stringify(body),
                     timeout,
                 }
@@ -117,6 +162,9 @@ async function callGeminiAPI(body, { timeout = 15000 } = {}) {
                 const errorData = await response.json().catch(() => ({}));
                 const message = errorData.error?.message || `API error: ${response.status}`;
                 // Invalid / unauthorized key → rest it longer and try another.
+                if (response.status === 400 && !JSON.stringify(errorData).includes('API_KEY_INVALID')) {
+                    throw Object.assign(new Error(message), { fatal: true });
+                }
                 if ([400, 401, 403].includes(response.status)) {
                     await markKeyCooldown(key, KEY_COOLDOWN_INVALID);
                     lastError = new Error(message);
@@ -128,12 +176,20 @@ async function callGeminiAPI(body, { timeout = 15000 } = {}) {
             }
 
             const data = await response.json();
-            if (!data.candidates || !data.candidates[0] || !data.candidates[0].content) {
-                lastError = new Error('Invalid response from API');
+            const cand = data.candidates?.[0];
+            if (data.promptFeedback?.blockReason || cand?.finishReason === 'SAFETY') {
+                // Same prompt would be blocked on every key — don't burn quota.
+                throw Object.assign(new Error('Nội dung bị Gemini chặn (safety filter)'), { fatal: true });
+            }
+            const text = (cand?.content?.parts || []).map((p) => p.text || '').join('').trim();
+            if (!text) {
+                lastError = new Error(`Invalid response from API (${cand?.finishReason || 'empty'})`);
                 continue;
             }
+            data.text = text;
             return data; // success
         } catch (error) {
+            if (error.fatal) throw error;
             // Network / timeout / abort → remember and try the next key.
             lastError = error;
             continue;
@@ -213,8 +269,7 @@ Guidelines:
 - Preserve the original line breaks and basic formatting.
 - Output ONLY the translation — no explanations, notes, alternatives, or quotation marks added.
 ${contextBlock}
-Respond with ONLY a valid JSON object (no markdown, no code fences, no explanations) in this exact format:
-{"translation": "<the translated text>", "detectedLanguage": "<source language name in English, e.g. English>"}
+Return "translation" and "detectedLanguage" (source language name in English, e.g. English).
 
 Text to translate:
 ${text}`;
@@ -231,31 +286,34 @@ ${text}`;
                     temperature: 0.3, // Low for accuracy, but enough headroom for natural phrasing
                     topK: 40,
                     topP: 0.95,
-                    maxOutputTokens: 1024, // Reduced from 2048 to speed up finalization
+                    maxOutputTokens: 2048, // headroom: thinking models spend tokens before answering
+                    // Structured output: API guarantees this JSON shape, no fence-stripping needed.
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: {
+                            translation: { type: 'STRING' },
+                            detectedLanguage: { type: 'STRING' },
+                        },
+                        required: ['translation'],
+                    },
                 },
             },
             { timeout: 15000 }
         );
 
-        const rawText = data.candidates[0].content.parts[0].text.trim();
-
-        let translation = rawText;
-        let detectedLanguage = null;
-
+        let parsed;
         try {
-            const jsonText = rawText
-                .replace(/^```(?:json)?\s*/i, '')
-                .replace(/\s*```$/, '')
-                .trim();
-            const parsed = JSON.parse(jsonText);
-            if (typeof parsed.translation === 'string') {
-                translation = parsed.translation;
-                detectedLanguage =
-                    typeof parsed.detectedLanguage === 'string' ? parsed.detectedLanguage : null;
-            }
-        } catch (parseError) {
-            // Fall back to using the raw text as the translation.
+            parsed = JSON.parse(data.text);
+        } catch {
+            // Truncated JSON (e.g. MAX_TOKENS) — never show raw JSON to the user.
+            return { success: false, error: 'Gemini trả về kết quả không hoàn chỉnh' };
         }
+        if (typeof parsed.translation !== 'string' || !parsed.translation.trim()) {
+            return { success: false, error: 'Gemini không trả về bản dịch' };
+        }
+        const translation = parsed.translation;
+        const detectedLanguage = typeof parsed.detectedLanguage === 'string' ? parsed.detectedLanguage : null;
 
         return {
             success: true,
@@ -359,8 +417,8 @@ async function checkDictionaryWithGoogle(text, targetLang) {
         let dictionary = [];
 
         // Add direct translation as the primary meaning
-        if (data[0] && data[0][0] && data[0][0][0]) {
-            translation = data[0][0][0];
+        if (Array.isArray(data[0]) && data[0].length) {
+            translation = data[0].map((seg) => (seg && seg[0]) || '').join('');
         } else {
             throw new Error('No primary translation found from Google');
         }
@@ -429,7 +487,7 @@ async function checkGrammarWithGemini(text) {
 2. Do NOT change capitalization - keep the original capitalization exactly as is
 3. Do NOT add or remove punctuation unless it's a grammatical error
 4. Fix only real grammar mistakes
-5. Return ONLY the corrected version of the text, no explanations
+5. Put the full corrected text in "corrected" (unchanged text if there are no errors)
 
 Text to check:
 ${text}`;
@@ -446,16 +504,21 @@ ${text}`;
                     temperature: 0.3,
                     topK: 1,
                     topP: 1,
-                    maxOutputTokens: 2048,
+                    maxOutputTokens: 4096,
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: { corrected: { type: 'STRING' } },
+                        required: ['corrected'],
+                    },
                 },
             },
             { timeout: 15000 }
         );
 
-        return {
-            success: true,
-            data: data.candidates[0].content.parts[0].text.trim(),
-        };
+        const corrected = JSON.parse(data.text).corrected;
+        if (typeof corrected !== 'string') throw new Error('Gemini không trả về kết quả');
+        return { success: true, data: corrected };
     } catch (error) {
         return { success: false, error: error.message };
     }
@@ -499,7 +562,7 @@ Rules:
 
         return {
             success: true,
-            data: data.candidates[0].content.parts[0].text.trim(),
+            data: data.text,
         };
     } catch (error) {
         return { success: false, error: error.message };
@@ -510,7 +573,8 @@ Rules:
 chrome.runtime.onInstalled.addListener(() => {
     console.log('AI Translator extension installed');
 
-    // Create context menus
+    // Create context menus (removeAll first: onInstalled also fires on updates)
+    chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
         id: 'translate-text',
         title: 'Translate with AI',
@@ -533,6 +597,7 @@ chrome.runtime.onInstalled.addListener(() => {
         id: 'open-settings',
         title: 'Open AI Translator Settings',
         contexts: ['all'],
+    });
     });
 
     setupStudyReminderAlarm();
@@ -603,109 +668,54 @@ chrome.notifications.onClicked.addListener((notificationId) => {
     }
 });
 
+// Send to the tab's content script; inject it first if the tab predates install/reload.
+function sendToContent(tabId, message) {
+    if (tabId == null || tabId < 0) return;
+    chrome.tabs.sendMessage(tabId, message, () => {
+        if (!chrome.runtime.lastError) return;
+        chrome.scripting.executeScript(
+            { target: { tabId }, files: ['shared/icons.js', 'src/content.js'] },
+            () => {
+                if (chrome.runtime.lastError) {
+                    console.error('[AI Translator] Cannot inject content script:', chrome.runtime.lastError.message);
+                    return;
+                }
+                setTimeout(() => chrome.tabs.sendMessage(tabId, message, () => void chrome.runtime.lastError), 300);
+            }
+        );
+    });
+}
+
 // Handle context menu clicks
 chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (info.menuItemId === 'translate-text') {
-        // Send message to content script to translate
-        chrome.tabs.sendMessage(
-            tab.id,
-            {
-                action: 'translateFromContextMenu',
-                text: info.selectionText,
-            },
-            (response) => {
-                if (chrome.runtime.lastError) {
-                    console.error(
-                        'Error sending message:',
-                        chrome.runtime.lastError.message
-                    );
-                }
-            }
-        );
+        sendToContent(tab?.id, { action: 'translateFromContextMenu', text: info.selectionText });
     } else if (info.menuItemId === 'check-grammar') {
-        // Send message to content script to check grammar
-        chrome.tabs.sendMessage(
-            tab.id,
-            {
-                action: 'checkGrammarFromContextMenu',
-                text: info.selectionText,
-            },
-            (response) => {
-                if (chrome.runtime.lastError) {
-                    console.error(
-                        'Error sending message:',
-                        chrome.runtime.lastError.message
-                    );
-                }
-            }
-        );
+        sendToContent(tab?.id, { action: 'checkGrammarFromContextMenu', text: info.selectionText });
     } else if (info.menuItemId === 'open-settings') {
-        // Open settings page
         chrome.tabs.create({ url: 'pages/settings/settings.html' });
     }
 });
 
 // Handle keyboard shortcuts
+const PAGE_COMMANDS = {
+    'open-settings': 'pages/settings/settings.html',
+    'open-flashcards': 'pages/flashcards/flashcards.html',
+    'open-history': 'pages/history/history.html',
+};
+const CONTENT_COMMANDS = {
+    'translate-selection': 'translateFromShortcut',
+    'check-grammar': 'checkGrammarFromShortcut',
+};
 chrome.commands.onCommand.addListener((command) => {
-    console.log('[AI Translator Background] Command received:', command);
-
+    if (PAGE_COMMANDS[command]) {
+        chrome.tabs.create({ url: PAGE_COMMANDS[command] });
+        return;
+    }
+    const action = CONTENT_COMMANDS[command];
+    if (!action) return;
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (!tabs || tabs.length === 0) {
-            console.error('[AI Translator Background] No active tab found');
-            return;
-        }
-
-        console.log(
-            '[AI Translator Background] Sending command to tab:',
-            tabs[0].id
-        );
-
-        if (command === 'open-settings') {
-            chrome.tabs.create({ url: 'pages/settings/settings.html' });
-            return;
-        }
-        if (command === 'open-flashcards') {
-            chrome.tabs.create({ url: 'pages/flashcards/flashcards.html' });
-            return;
-        }
-        if (command === 'open-history') {
-            chrome.tabs.create({ url: 'pages/history/history.html' });
-            return;
-        }
-
-        const actionMap = {
-            'translate-selection': 'translateFromShortcut',
-            'check-grammar': 'checkGrammarFromShortcut',
-        };
-        const action = actionMap[command];
-        if (!action) return;
-
-        // Try sending message; if content script isn't loaded, inject it first then retry
-        chrome.tabs.sendMessage(tabs[0].id, { action }, (response) => {
-            if (!chrome.runtime.lastError) return;
-
-            console.warn(
-                '[AI Translator Background] Content script not ready, injecting:',
-                chrome.runtime.lastError.message
-            );
-
-            chrome.scripting.executeScript(
-                { target: { tabId: tabs[0].id }, files: ['src/content.js'] },
-                () => {
-                    if (chrome.runtime.lastError) {
-                        console.error(
-                            '[AI Translator Background] Cannot inject content script:',
-                            chrome.runtime.lastError.message
-                        );
-                        return;
-                    }
-                    // Retry after a short delay to let the script initialize
-                    setTimeout(() => {
-                        chrome.tabs.sendMessage(tabs[0].id, { action });
-                    }, 300);
-                }
-            );
-        });
+        sendToContent(tabs?.[0]?.id, { action });
     });
 });
 
@@ -774,7 +784,8 @@ const STORE_NAME = 'flashcards';
 const HISTORY_STORE = 'history';
 const HISTORY_MAX = 200;
 
-// SRS defaults (SM-2)
+// SRS defaults for new cards (easeFactor kept for schema compat; FSRS fields
+// stability/difficulty/state/lapses are filled in on first review).
 const SRS_DEFAULTS = {
     easeFactor: 2.5,
     interval: 0,
@@ -919,36 +930,9 @@ async function updateFlashcard(id, updatedData) {
     });
 }
 
-// Fixed-ladder spaced repetition: correct answers advance through
-// 1 → 7 → 14 → 30 days; afterwards every review stays at 30 days.
-// quality: 0=Again (wrong), 3=Hard, 4=Good, 5=Easy.
-const REVIEW_LADDER_DAYS = [1, 7, 14, 30];
-
+// FSRS scheduling (shared/fsrs.js). quality: 0=Again, 3=Hard, 4=Good, 5=Easy.
 function scheduleNext(card, quality) {
-    const reps = typeof card.repetitions === 'number' ? card.repetitions : 0;
-    const now = Date.now();
-
-    let nextRepetitions, nextIntervalDays, nextReviewMs;
-
-    if (quality < 3) {
-        // Lapse: reset progress, retry in 10 minutes.
-        nextRepetitions = 0;
-        nextIntervalDays = 0;
-        nextReviewMs = now + 10 * 60 * 1000;
-    } else {
-        // Pick the interval for the current step, then advance the step.
-        const step = Math.min(reps, REVIEW_LADDER_DAYS.length - 1);
-        nextIntervalDays = REVIEW_LADDER_DAYS[step];
-        nextRepetitions = reps + 1;
-        nextReviewMs = now + nextIntervalDays * 24 * 60 * 60 * 1000;
-    }
-
-    return {
-        repetitions: nextRepetitions,
-        interval: nextIntervalDays,
-        lastReviewedAt: new Date(now).toISOString(),
-        nextReviewAt: new Date(nextReviewMs).toISOString(),
-    };
+    return FSRS.review(card, FSRS.ratingFromQuality(quality));
 }
 
 async function getDueFlashcards(limit = 50) {
@@ -1008,6 +992,7 @@ async function addHistory(entry) {
 
 function trimHistory(db) {
     const tx = db.transaction([HISTORY_STORE], 'readwrite');
+    const done = new Promise((resolve) => { tx.oncomplete = tx.onerror = tx.onabort = resolve; });
     const store = tx.objectStore(HISTORY_STORE);
     const countReq = store.count();
     countReq.onsuccess = () => {
@@ -1023,6 +1008,7 @@ function trimHistory(db) {
             cursor.continue();
         };
     };
+    return done;
 }
 
 async function getAllHistory() {
@@ -1081,9 +1067,10 @@ async function importHistoryEntries(entries) {
             }
 
             let translatedAt = entry.translatedAt;
-            if (!translatedAt || isNaN(new Date(translatedAt).getTime())) {
-                translatedAt = new Date().toISOString();
-            }
+            // Must be ISO: the translatedAt index sorts as string and drives trimming.
+            translatedAt = isNaN(new Date(translatedAt).getTime()) || !translatedAt
+                ? new Date().toISOString()
+                : new Date(translatedAt).toISOString();
 
             const record = {
                 id: crypto.randomUUID(),
@@ -1106,7 +1093,88 @@ async function importHistoryEntries(entries) {
         }
     });
 
-    trimHistory(db);
+    const trimmed = Math.max(0, existing.length + added - HISTORY_MAX);
+    await trimHistory(db);
+    return { added, skipped, trimmed };
+}
+
+// Bulk-insert imported flashcards with fresh UUIDs, skipping entries without a
+// word and duplicates (same word+translation, case-insensitive). SRS fields are
+// preserved when valid so review progress survives a backup/restore.
+async function importFlashcards(cards) {
+    const existing = await getAllFlashcards();
+    const db = await openDatabase();
+
+    const str = (v) => (v == null ? '' : String(v)).trim();
+    // Dates must be ISO: nextReviewAt is compared/sorted as a string.
+    const iso = (v) => {
+        if (v == null || v === '') return null;
+        const d = new Date(v);
+        return isNaN(d.getTime()) ? null : d.toISOString();
+    };
+    const dedupeKey = (c) => `${str(c.word).toLowerCase()}||${str(c.translation).toLowerCase()}`;
+    const seen = new Set(existing.map(dedupeKey));
+    const SRS_NUMBER_FIELDS = ['easeFactor', 'interval', 'repetitions', 'stability', 'difficulty', 'state', 'lapses'];
+
+    let added = 0;
+    let skipped = 0;
+
+    await new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_NAME], 'readwrite');
+        const store = tx.objectStore(STORE_NAME);
+        tx.oncomplete = () => resolve();
+        tx.onerror = (e) => reject('Error importing flashcards: ' + e.target.error);
+
+        for (const raw of cards) {
+            if (!raw || typeof raw !== 'object' || !str(raw.word)) {
+                skipped++;
+                continue;
+            }
+            const key = dedupeKey(raw);
+            if (seen.has(key)) {
+                skipped++;
+                continue;
+            }
+            seen.add(key);
+
+            const now = new Date().toISOString();
+            const record = {
+                id: crypto.randomUUID(),
+                word: str(raw.word),
+                translation: str(raw.translation),
+                context: str(raw.context),
+                example: str(raw.example),
+                dictionary: Array.isArray(raw.dictionary)
+                    ? raw.dictionary
+                        .filter((d) => d && typeof d === 'object')
+                        .map((d) => ({
+                            type: str(d.type),
+                            // Same shape saveFlashcard stores: {word, related[]} (accept legacy plain strings).
+                            meanings: Array.isArray(d.meanings)
+                                ? d.meanings
+                                    .map((m) => (m && typeof m === 'object'
+                                        ? { word: str(m.word), related: Array.isArray(m.related) ? m.related.map(str).filter(Boolean) : [] }
+                                        : { word: str(m), related: [] }))
+                                    .filter((m) => m.word)
+                                : [],
+                        }))
+                    : [],
+                createdAt: iso(raw.createdAt) || now,
+                ...SRS_DEFAULTS,
+                lastReviewedAt: iso(raw.lastReviewedAt),
+                nextReviewAt: iso(raw.nextReviewAt) || now,
+            };
+            const updatedAt = iso(raw.updatedAt);
+            if (updatedAt) record.updatedAt = updatedAt;
+            for (const f of SRS_NUMBER_FIELDS) {
+                if (typeof raw[f] === 'number' && isFinite(raw[f])) record[f] = raw[f];
+            }
+
+            store.add(record);
+            added++;
+        }
+    });
+
     return { added, skipped };
 }
 
@@ -1232,6 +1300,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             }
         })();
         return true;
+    } else if (request.action === 'importFlashcards') {
+        (async () => {
+            try {
+                const cards = Array.isArray(request.cards) ? request.cards : [];
+                const result = await importFlashcards(cards);
+                sendResponse({ success: true, ...result });
+            } catch (error) {
+                sendResponse({ success: false, error: error.toString() });
+            }
+        })();
+        return true;
     } else if (request.action === 'importHistory') {
         (async () => {
             try {
@@ -1270,7 +1349,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
                 // Cache successful responses so repeats are instant and don't burn quota.
                 const finish = (result) => {
-                    if (result && result.success) setCachedTranslation(cacheKey, result);
+                    if (result && result.success && (engine !== 'ai' || result.source === 'ai')) setCachedTranslation(cacheKey, result);
                     sendResponse(result);
                     saveEntry(result);
                 };
@@ -1321,6 +1400,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                                     request.text,
                                     targetLang
                                 );
+                            } else if (engine === 'chrome') {
+                                primary = await translateOnDevice(request.text, targetLang);
                             }
                         } catch (engineError) {
                             primary = { success: false, error: engineError.message };
@@ -1352,6 +1433,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         } catch (dictError) {
                             console.log('Google Dictionary failed, moving to AI:', dictError.message);
                         }
+                    }
+
+                    // Free, private, no quota — preferred over MyMemory when the model is ready.
+                    const localResult = await translateOnDevice(request.text, targetLang);
+                    if (localResult.success) {
+                        finish(localResult);
+                        return;
                     }
 
                     try {
@@ -1396,7 +1484,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             try {
                 // If forceAI is true, skip LanguageTool and go straight to Gemini
                 if (!request.forceAI) {
-                    // Try LanguageTool first
+                    // On-device first: text never leaves the machine.
+                    const local = await runLocalAI('localGrammar', { text: request.text });
+                    if (local) {
+                        sendResponse({ success: true, data: local, source: 'chrome' });
+                        return;
+                    }
+
+                    // Then LanguageTool
                     const ltResult = await checkGrammarWithLanguageTool(
                         request.text
                     );
@@ -1449,5 +1544,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return true; // Keep channel open
     }
 
-    return true; // Keep message channel open for async response
+});
+
+// ===== Side panel on toolbar click (setting: openSidePanelOnClick) =====
+// openPanelOnActionClick only takes effect when the action has no popup, so the popup is
+// cleared alongside it. Runs on every service-worker start (covers install/startup) and on change.
+function applySidePanelBehavior(enabled) {
+    if (!chrome.sidePanel) return;
+    chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: enabled }).catch(console.error);
+    chrome.action.setPopup({ popup: enabled ? '' : 'pages/popup/popup.html' });
+}
+
+chrome.storage.local.get('openSidePanelOnClick').then(({ openSidePanelOnClick }) =>
+    applySidePanelBehavior(openSidePanelOnClick === true)
+);
+
+chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && 'openSidePanelOnClick' in changes) {
+        applySidePanelBehavior(changes.openSidePanelOnClick.newValue === true);
+    }
 });

@@ -1,519 +1,642 @@
+// Thẻ từ page. Card text is always set via textContent (never innerHTML) — card data comes from arbitrary web pages.
 document.addEventListener('DOMContentLoaded', () => {
     renderIcons();
+    lpInitTheme(document.getElementById('themeToggleBtn'));
 
-    const cardCountBadge = document.getElementById('cardCount');
-    const loadingState = document.getElementById('loadingState');
-    const emptyState = document.getElementById('emptyState');
-    const noResultsState = document.getElementById('noResultsState');
-    const flashcardGrid = document.getElementById('flashcardGrid');
-    const toolbar = document.getElementById('toolbar');
-    const searchInput = document.getElementById('searchInput');
-    const searchClear = document.getElementById('searchClear');
-    const pagination = document.getElementById('pagination');
-    const prevPageBtn = document.getElementById('prevPageBtn');
-    const nextPageBtn = document.getElementById('nextPageBtn');
-    const pageIndicator = document.getElementById('pageIndicator');
+    const $ = (id) => document.getElementById(id);
+    const grid = $('flashcardGrid');
+    const searchInput = $('searchInput');
+    const pagination = $('pagination');
+    const studyBtn = $('studyBtn');
+    const exportBtn = $('exportBtn');
+    const importFileInput = $('importFileInput');
+    const drawer = $('drawer');
+    const scrim = $('drawerScrim');
 
     const PAGE_SIZE = 12;
+    const UNDO_MS = 5000;
+    const DAY = 86400000;
 
     let allCards = [];
     let filteredCards = [];
     let currentPage = 1;
-    let searchDebounceTimer = null;
-    let currentDueCount = 0;
+    let dueCount = 0;
+    let searchTimer = null;
+    let drawerCard = null;
+    let drawerReturnFocus = null;
+    const pendingDeletes = new Map(); // id → timer (deferred delete so "Hoàn tác" is lossless)
 
-    // Cross-nav buttons
-    document.getElementById('openHistoryBtn')?.addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/history/history.html') });
-    });
-    document.getElementById('openSettingsBtn')?.addEventListener('click', () => {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/settings/settings.html') });
-    });
-    document.getElementById('studyModeBtn')?.addEventListener('click', () => {
-        // No card due → study every card (proactive review); otherwise study due cards.
-        const url = currentDueCount > 0
-            ? 'pages/flashcards/study.html'
-            : 'pages/flashcards/study.html?mode=all';
-        chrome.tabs.create({ url: chrome.runtime.getURL(url) });
-    });
-
-    // Load cards from DB
-    loadCards();
-
-    async function loadCards() {
+    // ---------- Data ----------
+    function loadCards() {
         showState('loading');
-
         chrome.runtime.sendMessage({ action: 'getFlashcards' }, (response) => {
-            if (response && response.success) {
-                allCards = response.data || [];
-                currentPage = 1;
-                applyFilterAndRender();
-                updateStudyBadge();
-            } else {
-                console.error('Failed to load flashcards:', response?.error);
-                allCards = [];
-                applyFilterAndRender();
-            }
+            if (!response || !response.success) console.error('Failed to load flashcards:', response?.error);
+            allCards = (response && response.success && response.data) || [];
+            currentPage = 1;
+            render();
         });
     }
 
-    function updateStudyBadge() {
-        const studyBtn = document.getElementById('studyModeBtn');
-        const dueBadge = document.getElementById('dueBadge');
-        if (!studyBtn || !dueBadge) return;
+    const isDue = (c, nowIso) => (c.nextReviewAt || c.createdAt) <= nowIso;
+
+    // Status from FSRS fields: New → Due → Learning/Relearning → "Ôn sau N ngày".
+    function cardStatus(c) {
+        const now = Date.now();
+        if (c.state === 0 || (c.state == null && !c.lastReviewedAt && !c.repetitions)) {
+            return { cls: '', label: 'Mới' };
+        }
+        if (isDue(c, new Date(now).toISOString())) return { cls: 'badge-status--due', label: 'Đến hạn' };
+        if (c.state === 1 || c.state === 3) return { cls: 'badge-status--learning', label: 'Đang học' };
+        const days = Math.max(1, Math.ceil((Date.parse(c.nextReviewAt) - now) / DAY));
+        return { cls: 'badge-status--plain', label: `Ôn sau ${days} ngày`, icon: 'clock' };
+    }
+
+    function statusBadge(c) {
+        const s = cardStatus(c);
+        const el = document.createElement('span');
+        el.className = `badge-status ${s.cls}`.trim();
+        if (s.icon) el.innerHTML = icon(s.icon, { size: 12 });
+        el.append(s.label);
+        return el;
+    }
+
+    function hostOf(url) {
+        try { return new URL(url).hostname; } catch { return ''; }
+    }
+
+    const meaningText = (m) => (typeof m === 'string' ? m : m && m.word) || '';
+
+    // Writes `text` into `el`, wrapping occurrences of `word` in <mark> (DOM nodes, no HTML parsing).
+    function setHighlighted(el, text, word) {
+        el.textContent = '';
+        if (!word || text.length <= word.length) { el.textContent = text; return; }
+        const re = new RegExp(word.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&'), 'gi');
+        let last = 0;
+        for (const m of text.matchAll(re)) {
+            el.append(text.slice(last, m.index));
+            const mark = document.createElement('mark');
+            mark.textContent = m[0];
+            el.append(mark);
+            last = m.index + m[0].length;
+        }
+        el.append(text.slice(last));
+    }
+
+    // ---------- Filtering / page state ----------
+    function render() {
         const nowIso = new Date().toISOString();
-        currentDueCount = allCards.filter(c => (c.nextReviewAt || c.createdAt) <= nowIso).length;
-
-        // Hide the button only when there are no cards at all to study.
-        if (allCards.length === 0) {
-            studyBtn.style.display = 'none';
-            return;
-        }
-        studyBtn.style.display = 'inline-flex';
-
-        if (currentDueCount > 0) {
-            // Cards are due → show the count and prompt to review them.
-            dueBadge.style.display = '';
-            dueBadge.textContent = currentDueCount;
-            studyBtn.title = `${currentDueCount} thẻ đến hạn ôn`;
-        } else {
-            // Nothing due → offer proactive review of all cards.
-            dueBadge.style.display = 'none';
-            studyBtn.title = 'Ôn lại tất cả';
-        }
-    }
-
-    function getHostnameOrEmpty(str) {
-        if (!str) return '';
-        try { return new URL(str).hostname; } catch { return ''; }
-    }
-
-    function applyFilterAndRender() {
-        const query = (searchInput.value || '').trim().toLowerCase();
-
-        if (!query) {
-            filteredCards = allCards;
-        } else {
-            filteredCards = allCards.filter((c) => {
-                const word = (c.word || '').toLowerCase();
-                const translation = (c.translation || '').toLowerCase();
-                const example = (c.example || '').toLowerCase();
-                const ctx = (c.context || '').toLowerCase();
-                const host = getHostnameOrEmpty(c.context).toLowerCase();
-                return word.includes(query)
-                    || translation.includes(query)
-                    || example.includes(query)
-                    || ctx.includes(query)
-                    || host.includes(query);
-            });
-        }
+        dueCount = allCards.filter((c) => isDue(c, nowIso)).length;
+        const q = searchInput.value.trim().toLowerCase();
+        filteredCards = !q ? allCards : allCards.filter((c) =>
+            [c.word, c.translation, c.example, c.context, hostOf(c.context)]
+                .some((v) => (v || '').toLowerCase().includes(q)));
 
         const totalPages = Math.max(1, Math.ceil(filteredCards.length / PAGE_SIZE));
-        if (currentPage > totalPages) currentPage = totalPages;
-        if (currentPage < 1) currentPage = 1;
+        currentPage = Math.min(Math.max(1, currentPage), totalPages);
 
-        updateCountBadge();
+        updateToolbar();
 
-        // Decide which state to show
-        if (allCards.length === 0) {
-            toolbar.style.display = 'none';
-            pagination.style.display = 'none';
-            showState('empty');
-            return;
-        }
-
-        toolbar.style.display = 'flex';
-
-        if (filteredCards.length === 0) {
-            pagination.style.display = 'none';
-            showState('noResults');
-            return;
-        }
+        if (!allCards.length) return showState('empty');
+        if (!filteredCards.length) return showState('noResults');
 
         const start = (currentPage - 1) * PAGE_SIZE;
-        const pageItems = filteredCards.slice(start, start + PAGE_SIZE);
-        renderCards(pageItems);
-
-        // Pagination UI — always show when there's data
-        pagination.style.display = 'flex';
-        pageIndicator.textContent = `Page ${currentPage} / ${totalPages}`;
-        prevPageBtn.disabled = currentPage === 1;
-        nextPageBtn.disabled = currentPage === totalPages;
+        const items = filteredCards.slice(start, start + PAGE_SIZE);
+        grid.replaceChildren(...items.map(buildCard));
+        showState('grid');
+        renderPagination(start, items.length, totalPages);
     }
 
-    function updateCountBadge() {
+    function updateToolbar() {
         const total = allCards.length;
-        const shown = filteredCards.length;
-        const isFiltered = shown !== total;
-        if (isFiltered) {
-            cardCountBadge.textContent = `${shown} of ${total}`;
+        const text = filteredCards.length !== total ? `${filteredCards.length} / ${total} thẻ` : `${total} thẻ`;
+        document.querySelectorAll('[data-count]').forEach((el) => { el.textContent = text; });
+        document.querySelectorAll('[data-due-badge]').forEach((el) => {
+            el.hidden = dueCount === 0;
+            el.textContent = dueCount > 99 ? '99+' : dueCount;
+        });
+
+        const empty = total === 0;
+        searchInput.disabled = empty;
+        exportBtn.disabled = empty;
+        studyBtn.disabled = empty;
+        // Nothing due → proactive review of every card (study.html?mode=all).
+        $('studyLabel').textContent = empty ? 'Học ngay'
+            : dueCount > 0 ? `Học ngay · ${dueCount} thẻ đến hạn` : 'Ôn lại tất cả';
+    }
+
+    function showState(state) {
+        $('loadingState').hidden = state !== 'loading';
+        $('emptyState').hidden = state !== 'empty';
+        $('noResultsState').hidden = state !== 'noResults';
+        grid.hidden = state !== 'grid';
+        pagination.hidden = state !== 'grid';
+    }
+
+    // 1 … cur-1 cur cur+1 … last
+    function pageList(total, cur) {
+        const set = new Set([1, total, cur - 1, cur, cur + 1].filter((n) => n >= 1 && n <= total));
+        const sorted = [...set].sort((a, b) => a - b);
+        const out = [];
+        sorted.forEach((n, i) => {
+            if (i && n - sorted[i - 1] > 1) out.push('…');
+            out.push(n);
+        });
+        return out;
+    }
+
+    function renderPagination(start, count, totalPages) {
+        $('pageInfo').textContent = `Hiển thị ${start + 1}–${start + count} trong ${filteredCards.length} thẻ`;
+        const wrap = $('pageButtons');
+        wrap.replaceChildren();
+        const nav = (iconName, label, page, disabled) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'btn btn--ghost btn--sm btn-icon';
+            b.setAttribute('aria-label', label);
+            b.innerHTML = icon(iconName, { size: 14 });
+            b.disabled = disabled;
+            b.addEventListener('click', () => goToPage(page));
+            return b;
+        };
+        wrap.append(nav('chevron-left', 'Trang trước', currentPage - 1, currentPage === 1));
+        pageList(totalPages, currentPage).forEach((p) => {
+            if (p === '…') {
+                const s = document.createElement('span');
+                s.className = 'fc-page-gap';
+                s.textContent = '…';
+                return wrap.append(s);
+            }
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'fc-page-btn';
+            b.textContent = p;
+            b.setAttribute('aria-label', `Trang ${p}`);
+            if (p === currentPage) b.setAttribute('aria-current', 'page');
+            b.addEventListener('click', () => goToPage(p));
+            wrap.append(b);
+        });
+        wrap.append(nav('chevron-right', 'Trang sau', currentPage + 1, currentPage === totalPages));
+    }
+
+    function goToPage(p) {
+        currentPage = p;
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ---------- Card ----------
+    const CARD_ACTIONS = `
+        <div class="fc-actions">
+            <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="speak" aria-label="Nghe">${icon('volume-2', { size: 14 })}</button>
+            <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="edit" aria-label="Sửa câu ví dụ">${icon('pencil', { size: 14 })}</button>
+            <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="delete" aria-label="Xoá thẻ">${icon('trash-2', { size: 14 })}</button>
+        </div>`;
+
+    function buildCard(card) {
+        const el = document.createElement('div');
+        el.className = 'fc-card';
+        el.dataset.id = card.id;
+        el.innerHTML = `
+            <div class="fc-inner">
+                <div class="fc-face fc-front" tabindex="0" role="group">
+                    <div class="fc-top">${CARD_ACTIONS}</div>
+                    <button class="fc-word" type="button" title="Xem chi tiết"></button>
+                    <div class="fc-example"></div>
+                    <div class="fc-edit" hidden>
+                        <textarea class="fc-edit-input" rows="3" aria-label="Câu ví dụ" placeholder="Nhập câu ví dụ…"></textarea>
+                        <div class="fc-edit-actions">
+                            <button class="btn btn--ghost btn--xs" type="button" data-act="cancel">Huỷ</button>
+                            <button class="btn btn--primary btn--xs" type="button" data-act="save">Lưu</button>
+                        </div>
+                    </div>
+                    <div class="fc-hint">${icon('repeat', { size: 11 })}Bấm để lật</div>
+                </div>
+                <div class="fc-face fc-back" tabindex="0" role="group" inert>
+                    <div class="fc-top">${CARD_ACTIONS}</div>
+                    <div class="fc-back-body">
+                        <span class="fc-pos" hidden></span>
+                        <div class="fc-meaning"></div>
+                        <div class="fc-back-word"></div>
+                    </div>
+                    <div class="fc-hint">${icon('repeat', { size: 11 })}Mặt sau · bấm để lật lại</div>
+                </div>
+            </div>`;
+
+        el.querySelectorAll('.fc-top').forEach((top) => top.prepend(statusBadge(card)));
+        el.querySelector('.fc-front').setAttribute('aria-label', `Thẻ ${card.word}. Enter để lật`);
+        el.querySelector('.fc-word').textContent = card.word;
+        renderExample(el, card);
+        const pos = card.dictionary?.[0]?.type;
+        if (pos) {
+            el.querySelector('.fc-pos').textContent = pos;
+            el.querySelector('.fc-pos').hidden = false;
+        }
+        el.querySelector('.fc-meaning').textContent = card.translation || '';
+        el.querySelector('.fc-back-word').textContent = card.word;
+
+        el.addEventListener('click', (e) => {
+            const act = e.target.closest('[data-act]')?.dataset.act;
+            if (act === 'speak') return speakWord(card.word);
+            if (act === 'edit') return startEdit(el, card);
+            if (act === 'delete') return deleteCard(card);
+            if (act === 'save') return saveEdit(el, card);
+            if (act === 'cancel') return cancelEdit(el, card);
+            if (e.target.closest('.fc-word')) return openDrawer(card, e.target.closest('.fc-word'));
+            if (e.target.closest('button, .fc-edit')) return;
+            flip(el);
+        });
+        el.addEventListener('keydown', (e) => {
+            if (e.target.classList.contains('fc-face') && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                flip(el);
+            }
+        });
+        el.querySelector('.fc-edit-input').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveEdit(el, card); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(el, card); }
+        });
+        return el;
+    }
+
+    function renderExample(el, card) {
+        const ex = el.querySelector('.fc-example');
+        if (card.example) {
+            ex.classList.remove('is-empty');
+            setHighlighted(ex, card.example, card.word);
         } else {
-            cardCountBadge.textContent = `${total} card${total !== 1 ? 's' : ''}`;
+            ex.classList.add('is-empty');
+            ex.textContent = 'Chưa có câu ví dụ';
         }
     }
 
-    function buildDictionaryHtml(dictionary) {
-        if (!dictionary || dictionary.length === 0) return '';
-        let html = '';
-        dictionary.forEach((group) => {
-            html += `<div class="lp-dict-group">
-                <div class="lp-dict-type">${escapeHtml(group.type)}</div>`;
-            group.meanings.forEach((item) => {
-                const related =
-                    item.related && item.related.length > 0
-                        ? `<span class="lp-dict-related">${escapeHtml(item.related.slice(0, 3).join(', '))}</span>`
-                        : '';
-                html += `<div class="lp-dict-item">
-                    <span class="lp-dict-badge">${escapeHtml(item.word)}</span>${related}
-                </div>`;
-            });
-            html += `</div>`;
+    function flip(el, force) {
+        if (el.classList.contains('is-editing')) return;
+        const flipped = el.classList.toggle('is-flipped', force);
+        const front = el.querySelector('.fc-front');
+        const back = el.querySelector('.fc-back');
+        const hadFocus = el.contains(document.activeElement);
+        front.inert = flipped; // hidden face: not focusable / clickable
+        back.inert = !flipped;
+        if (hadFocus) (flipped ? back : front).focus();
+    }
+
+    // ---------- Inline example edit (Enter saves, Esc cancels) ----------
+    function startEdit(el, card) {
+        flip(el, false);
+        el.classList.add('is-editing');
+        el.querySelector('.fc-example').hidden = true;
+        el.querySelector('.fc-edit').hidden = false;
+        el.querySelectorAll('[data-act="edit"]').forEach((b) => b.classList.add('is-active'));
+        const input = el.querySelector('.fc-edit-input');
+        input.value = card.example || '';
+        input.focus();
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
+
+    function cancelEdit(el, card) {
+        el.classList.remove('is-editing');
+        el.querySelector('.fc-example').hidden = false;
+        el.querySelector('.fc-edit').hidden = true;
+        el.querySelectorAll('[data-act="edit"]').forEach((b) => b.classList.remove('is-active'));
+        renderExample(el, card);
+        el.querySelector('.fc-front').focus();
+    }
+
+    function saveEdit(el, card) {
+        const example = el.querySelector('.fc-edit-input').value.trim();
+        chrome.runtime.sendMessage({ action: 'updateFlashcard', id: card.id, data: { example } }, (response) => {
+            if (response && response.success) {
+                card.example = example;
+                cancelEdit(el, card);
+                lpToast('Đã lưu câu ví dụ');
+            } else {
+                lpToast('Không lưu được câu ví dụ', { type: 'error', desc: response?.error || '' });
+            }
         });
-        return `<div class="lp-dict">${html}</div>`;
     }
 
-    function renderCards(cardsToRender) {
-        flashcardGrid.innerHTML = '';
-        const fragment = document.createDocumentFragment();
-
-        cardsToRender.forEach((card) => {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'lp-fc-card-wrap';
-
-            // Format context string
-            let contextHtml = '';
-            if (card.context) {
-                try {
-                    const host = new URL(card.context).hostname;
-                    contextHtml = `<div class="lp-fc-context" title="Source: ${escapeHtml(card.context)}"><span data-icon="globe" data-icon-size="12"></span>${escapeHtml(host)}</div>`;
-                } catch (e) {
-                    contextHtml = `<div class="lp-fc-context">${escapeHtml(card.context)}</div>`;
-                }
-            }
-
-            // Format example sentence
-            let exampleHtml = '';
-            const exampleText = card.example || '';
-            const escapedExample = escapeHtml(exampleText);
-            const escapedWord = escapeHtml(card.word);
-            const highlighted = (escapedExample && escapedExample.length > escapedWord.length)
-                ? escapedExample.replace(new RegExp(`(${escapeRegex(escapedWord)})`, 'gi'), '<strong>$1</strong>')
-                : escapedExample;
-
-            exampleHtml = `
-                <div class="lp-fc-example">
-                    <div class="lp-fc-example-view">
-                        <div class="lp-fc-example-text">${highlighted ? `"${highlighted}"` : '<span class="lp-fc-no-example">No example provided</span>'}</div>
-                        <button class="lp-fc-edit-btn" title="Edit example" data-icon="edit-3" data-icon-size="14"></button>
-                    </div>
-                    <div class="lp-fc-example-edit" style="display: none;">
-                        <textarea class="lp-input lp-fc-example-input" placeholder="Enter your example here...">${escapeHtml(exampleText)}</textarea>
-                        <div class="lp-fc-edit-actions">
-                            <button class="lp-btn-primary lp-fc-edit-save">Save</button>
-                            <button class="lp-btn-ghost">Cancel</button>
-                        </div>
-                    </div>
-                </div>`;
-
-            // Dictionary drawer
-            const hasDictionary = card.dictionary && card.dictionary.length > 0;
-            const dictContent = buildDictionaryHtml(card.dictionary);
-            const dictDrawerHtml = hasDictionary
-                ? `
-                <div class="lp-fc-dict-drawer" data-open="false">
-                    <div class="lp-fc-dict-handle" title="Click to view dictionary">
-                        <span class="lp-fc-dict-chevron" data-icon="chevron-down" data-icon-size="14"></span>
-                        <span class="lp-fc-dict-label">Dictionary</span>
-                    </div>
-                    <div class="lp-fc-dict-panel">
-                        <div class="lp-fc-dict-panel-inner">${dictContent}</div>
-                    </div>
-                </div>`
-                : '';
-
-            wrapper.innerHTML = `
-                <div class="lp-fc-card">
-                    <div class="lp-fc-card-inner">
-                        <!-- Front Side (Word) -->
-                        <div class="lp-fc-front">
-                            <div class="lp-fc-actions is-right">
-                                <button class="lp-fc-action speak" title="Listen" data-speak="${escapeHtml(card.word)}" data-icon="volume" data-icon-size="15"></button>
-                            </div>
-                            <div class="lp-fc-word">${escapeHtml(card.word)}</div>
-                            ${exampleHtml}
-                            ${contextHtml}
-                            <div class="lp-fc-flip-hint">Click to flip ⤵</div>
-                        </div>
-
-                        <!-- Back Side (Translation) -->
-                        <div class="lp-fc-back">
-                            <div class="lp-fc-actions is-left">
-                                <button class="lp-fc-action is-danger delete" title="Delete Card" data-id="${escapeHtml(card.id)}" data-icon="trash" data-icon-size="15"></button>
-                            </div>
-                            <div class="lp-fc-translation">${escapeHtml(card.translation)}</div>
-                            <div class="lp-fc-flip-hint">Click to flip ⤴</div>
-                        </div>
-                    </div>
-                </div>
-                ${dictDrawerHtml}
-            `;
-
-            renderIcons(wrapper);
-
-            const cardEl = wrapper.querySelector('.lp-fc-card');
-
-            // Flip Logic
-            cardEl.addEventListener('click', (e) => {
-                // Don't flip if clicking on a button or inside the edit container
-                if (e.target.closest('button') || e.target.closest('.lp-fc-example-edit')) return;
-                cardEl.classList.toggle('is-flipped');
-            });
-
-            // Speak Logic
-            const speakBtn = wrapper.querySelector('.speak');
-            if (speakBtn) {
-                speakBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    speakWord(speakBtn.getAttribute('data-speak'));
-                });
-            }
-
-            // Delete Logic
-            const deleteBtn = wrapper.querySelector('.delete');
-            if (deleteBtn) {
-                deleteBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    deleteCard(card.id, wrapper);
-                });
-            }
-
-            // Edit Example Logic
-            const editBtn = wrapper.querySelector('.lp-fc-edit-btn');
-            const saveBtn = wrapper.querySelector('.lp-fc-edit-save');
-            const cancelBtn = wrapper.querySelector('.lp-fc-edit-actions .lp-btn-ghost');
-            const viewDiv = wrapper.querySelector('.lp-fc-example-view');
-            const editDiv = wrapper.querySelector('.lp-fc-example-edit');
-            const textarea = wrapper.querySelector('.lp-fc-example-input');
-            const exampleDisplay = wrapper.querySelector('.lp-fc-example-text');
-
-            if (editBtn) {
-                editBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    viewDiv.style.display = 'none';
-                    editDiv.style.display = 'block';
-                    textarea.focus();
-                });
-            }
-
-            if (cancelBtn) {
-                cancelBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    textarea.value = card.example || '';
-                    viewDiv.style.display = 'flex';
-                    editDiv.style.display = 'none';
-                });
-            }
-
-            if (saveBtn) {
-                saveBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const newExample = textarea.value.trim();
-                    
-                    chrome.runtime.sendMessage({
-                        action: 'updateFlashcard',
-                        id: card.id,
-                        data: { example: newExample }
-                    }, (response) => {
-                        if (response && response.success) {
-                            card.example = newExample;
-                            const escapedNewExample = escapeHtml(newExample);
-                            const escapedCardWord = escapeHtml(card.word);
-                            const regex = new RegExp(`(${escapeRegex(escapedCardWord)})`, 'gi');
-                            const newHighlighted = escapedNewExample.replace(regex, '<strong>$1</strong>');
-                            exampleDisplay.innerHTML = escapedNewExample ? `"${newHighlighted}"` : '<span class="lp-fc-no-example">No example provided</span>';
-                            
-                            viewDiv.style.display = 'flex';
-                            editDiv.style.display = 'none';
-                        } else {
-                            alert('Error updating example');
-                        }
-                    });
-                });
-            }
-
-            // Dictionary Drawer Toggle Logic
-            if (hasDictionary) {
-                const drawer = wrapper.querySelector('.lp-fc-dict-drawer');
-                const handle = wrapper.querySelector('.lp-fc-dict-handle');
-
-                // Click on handle to open/close
-                handle.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    const isOpen = drawer.dataset.open === 'true';
-                    drawer.dataset.open = !isOpen;
-                });
-
-                // Swipe up gesture on card to open drawer
-                let touchStartY = 0;
-                cardEl.addEventListener(
-                    'touchstart',
-                    (e) => {
-                        touchStartY = e.touches[0].clientY;
-                    },
-                    { passive: true }
-                );
-                cardEl.addEventListener(
-                    'touchend',
-                    (e) => {
-                        const deltaY = touchStartY - e.changedTouches[0].clientY;
-                        if (deltaY > 40) {
-                            // Swipe up 40px
-                            drawer.dataset.open = 'true';
-                        } else if (deltaY < -40) {
-                            // Swipe down
-                            drawer.dataset.open = 'false';
-                        }
-                    },
-                    { passive: true }
-                );
-            }
-
-            fragment.appendChild(wrapper);
+    // ---------- Delete with undo (no native confirm) ----------
+    function commitDelete(id, card, index) {
+        pendingDeletes.delete(id);
+        chrome.runtime.sendMessage({ action: 'deleteFlashcard', id }, (response) => {
+            if (response && response.success) return;
+            allCards.splice(Math.min(index, allCards.length), 0, card);
+            render();
+            lpToast('Không xoá được thẻ', { type: 'error', desc: response?.error || '' });
         });
-
-        flashcardGrid.appendChild(fragment);
-        showState('grid');
     }
 
-    function deleteCard(id, element) {
-        if (
-            !confirm(
-                'Are you sure you want to delete this word from your flashcards?'
-            )
-        )
-            return;
-
-        chrome.runtime.sendMessage(
-            { action: 'deleteFlashcard', id: id },
-            (response) => {
-                if (response && response.success) {
-                    element.style.transform = 'scale(0)';
-                    element.style.opacity = '0';
-                    element.style.transition = 'all 0.3s ease';
-                    setTimeout(() => {
-                        allCards = allCards.filter((c) => c.id !== id);
-                        applyFilterAndRender();
-                    }, 300);
-                } else {
-                    alert('Error deleting flashcard');
-                }
-            }
-        );
+    function deleteCard(card) {
+        const index = allCards.indexOf(card);
+        if (index < 0) return;
+        if (drawerCard === card) closeDrawer();
+        allCards.splice(index, 1);
+        render();
+        const timer = setTimeout(() => commitDelete(card.id, card, index), UNDO_MS);
+        pendingDeletes.set(card.id, { timer, card, index });
+        lpToast(`Đã xoá “${card.word}”`, {
+            type: 'info',
+            duration: UNDO_MS,
+            action: {
+                label: 'Hoàn tác',
+                onClick: () => {
+                    clearTimeout(timer);
+                    pendingDeletes.delete(card.id);
+                    allCards.splice(Math.min(index, allCards.length), 0, card);
+                    render();
+                },
+            },
+        });
     }
 
+    // Closing the tab inside the undo window still deletes.
+    window.addEventListener('pagehide', () => {
+        pendingDeletes.forEach(({ timer }, id) => {
+            clearTimeout(timer);
+            chrome.runtime.sendMessage({ action: 'deleteFlashcard', id });
+        });
+        pendingDeletes.clear();
+    });
+
+    // ---------- TTS ----------
     function speakWord(text) {
         if (!window.speechSynthesis) return;
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'en-US';
+        // Same script detection as study.js's detectSpeechLang.
+        utterance.lang = /[가-힣]/.test(text) ? 'ko-KR'
+            : /[぀-ヿ]/.test(text) ? 'ja-JP'
+            : /[一-鿿]/.test(text) ? 'zh-CN'
+            : /[ăđơưĩũẠ-ỹ]/i.test(text) ? 'vi-VN'
+            : 'en-US';
         window.speechSynthesis.speak(utterance);
     }
 
-    function showState(state) {
-        loadingState.style.display = 'none';
-        emptyState.style.display = 'none';
-        noResultsState.style.display = 'none';
-        flashcardGrid.style.display = 'none';
+    // ---------- Detail drawer ----------
+    const fmtDate = (iso, withYear) => {
+        const d = new Date(iso);
+        if (isNaN(d)) return '';
+        const dd = String(d.getDate()).padStart(2, '0');
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        return withYear ? `${dd}/${mm}/${d.getFullYear()}` : `${dd}/${mm}`;
+    };
 
-        if (state === 'loading') loadingState.style.display = 'flex';
-        else if (state === 'empty') emptyState.style.display = 'flex';
-        else if (state === 'noResults') noResultsState.style.display = 'flex';
-        else if (state === 'grid') flashcardGrid.style.display = 'grid';
+    function node(tag, cls, text) {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text != null) el.textContent = text;
+        return el;
     }
 
-    // Search input
-    searchInput.addEventListener('input', () => {
-        searchClear.style.display = searchInput.value ? 'flex' : 'none';
-        clearTimeout(searchDebounceTimer);
-        searchDebounceTimer = setTimeout(() => {
-            currentPage = 1;
-            applyFilterAndRender();
-        }, 200);
+    function section(label, ...children) {
+        const s = node('section', 'fc-d-section');
+        s.append(node('div', 'label-caps', label), ...children);
+        return s;
+    }
+
+    function openDrawer(card, returnFocus) {
+        drawerCard = card;
+        drawerReturnFocus = returnFocus || document.activeElement;
+        const body = $('drawerBody');
+        body.replaceChildren();
+
+        // Word + speak + status
+        const head = node('div', 'fc-d-head');
+        const wordRow = node('div', 'fc-d-word-row');
+        const word = node('h2', 'fc-d-word', card.word);
+        word.id = 'drawerWord';
+        const speak = node('button', 'btn btn--secondary btn--sm btn-icon');
+        speak.type = 'button';
+        speak.setAttribute('aria-label', 'Nghe');
+        speak.innerHTML = icon('volume-2', { size: 14 });
+        speak.addEventListener('click', () => speakWord(card.word));
+        wordRow.append(word, speak);
+        const badges = node('div', 'fc-d-badges');
+        badges.append(statusBadge(card));
+        head.append(wordRow, badges);
+        body.append(head);
+
+        // Meaning: translation, then dictionary groups (type → meanings)
+        const meaning = node('div', 'fc-d-list');
+        const dictWords = (card.dictionary || []).flatMap((g) => (g.meanings || []).map(meaningText));
+        // Skip the headline when the dictionary already lists it (Google dict: translation = first meaning).
+        if (card.translation && !dictWords.includes(card.translation)) {
+            meaning.append(node('div', 'fc-d-translation', card.translation));
+        }
+        const related = new Set();
+        (card.dictionary || []).forEach((group) => {
+            const meanings = (group.meanings || []).map(meaningText).filter(Boolean);
+            (group.meanings || []).forEach((m) => (m?.related || []).forEach((r) => r && related.add(r)));
+            if (!meanings.length) return;
+            const row = node('div', 'fc-d-row');
+            if (group.type) row.append(node('span', 'fc-pos', group.type));
+            row.append(node('span', 'fc-d-meanings', meanings.join('; ')));
+            meaning.append(row);
+        });
+        body.append(section('Nghĩa', meaning));
+
+        // Example
+        const ex = node('div', card.example ? 'fc-d-example' : 'fc-d-example is-empty');
+        if (card.example) setHighlighted(ex, card.example, card.word);
+        else ex.textContent = 'Chưa có câu ví dụ — bấm biểu tượng bút để thêm.';
+        body.append(section('Ví dụ', ex));
+
+        // Related words from the dictionary
+        if (related.size) {
+            const chips = node('div', 'fc-d-chips');
+            [...related].slice(0, 12).forEach((r) => chips.append(node('span', 'fc-chip', r)));
+            body.append(section('Từ đồng nghĩa', chips));
+        }
+
+        // Schedule
+        const stats = node('div', 'fc-d-stats');
+        const stat = (label, value) => {
+            const s = node('div', 'fc-d-stat');
+            s.append(node('div', 'fc-d-stat-label', label), node('div', 'fc-d-stat-value', value));
+            stats.append(s);
+        };
+        stat('Nhớ liên tiếp', `${card.repetitions || 0} lần`);
+        stat('Khoảng cách', `${card.interval || 0} ngày`);
+        stat('Lần tới', fmtDate(card.nextReviewAt || card.createdAt) || '—');
+        body.append(section('Lịch ôn', stats));
+
+        // Source
+        const host = hostOf(card.context);
+        const saved = fmtDate(card.createdAt, true);
+        const sourceText = [host ? `Lưu từ ${host}` : card.context ? `Lưu từ ${card.context}` : 'Đã lưu', saved].filter(Boolean).join(' · ');
+        const src = node('div', 'fc-d-source');
+        src.innerHTML = icon('globe', { size: 13 });
+        src.append(node('span', '', sourceText));
+        if (host) src.title = card.context;
+        body.append(src);
+
+        scrim.hidden = false;
+        drawer.hidden = false;
+        requestAnimationFrame(() => {
+            scrim.classList.add('is-open');
+            drawer.classList.add('is-open');
+        });
+        document.body.style.overflow = 'hidden';
+        $('drawerClose').focus();
+    }
+
+    function closeDrawer() {
+        if (!drawerCard) return;
+        drawerCard = null;
+        scrim.classList.remove('is-open');
+        drawer.classList.remove('is-open');
+        document.body.style.overflow = '';
+        setTimeout(() => {
+            if (drawerCard) return; // reopened meanwhile
+            scrim.hidden = true;
+            drawer.hidden = true;
+        }, 260);
+        if (drawerReturnFocus && document.contains(drawerReturnFocus)) drawerReturnFocus.focus();
+    }
+
+    $('drawerClose').addEventListener('click', closeDrawer);
+    scrim.addEventListener('click', closeDrawer);
+    $('drawerDelete').addEventListener('click', () => drawerCard && deleteCard(drawerCard));
+    $('drawerEdit').addEventListener('click', () => {
+        const card = drawerCard;
+        if (!card) return;
+        closeDrawer();
+        const el = grid.querySelector(`.fc-card[data-id="${CSS.escape(card.id)}"]`);
+        if (el) {
+            el.scrollIntoView({ block: 'nearest' });
+            startEdit(el, card);
+        }
+    });
+    // Keep Tab focus inside the drawer.
+    drawer.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const items = [...drawer.querySelectorAll('button:not([disabled])')];
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
 
-    searchClear.addEventListener('click', () => {
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            if (drawerCard) return closeDrawer();
+            if (!$('moreMenu').hidden) return toggleMenu(false);
+        }
+        // "/" focuses search (outside text fields).
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !drawerCard
+            && !e.target.closest('input, textarea, [contenteditable="true"]')) {
+            e.preventDefault();
+            searchInput.focus();
+        }
+    });
+
+    // ---------- Toolbar ----------
+    searchInput.addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { currentPage = 1; render(); }, 200);
+    });
+    $('clearSearchBtn').addEventListener('click', () => {
         searchInput.value = '';
-        searchClear.style.display = 'none';
         currentPage = 1;
-        applyFilterAndRender();
+        render();
         searchInput.focus();
     });
 
-    // Pagination buttons
-    prevPageBtn.addEventListener('click', () => {
-        if (currentPage > 1) {
-            currentPage--;
-            applyFilterAndRender();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+    studyBtn.addEventListener('click', () => {
+        const url = dueCount > 0 ? 'pages/flashcards/study.html' : 'pages/flashcards/study.html?mode=all';
+        chrome.tabs.create({ url: chrome.runtime.getURL(url) });
     });
 
-    nextPageBtn.addEventListener('click', () => {
-        const totalPages = Math.max(1, Math.ceil(filteredCards.length / PAGE_SIZE));
-        if (currentPage < totalPages) {
-            currentPage++;
-            applyFilterAndRender();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+    // Mobile "…" menu (Nhập / Xuất)
+    const moreBtn = $('moreBtn');
+    const moreMenu = $('moreMenu');
+    function toggleMenu(open = moreMenu.hidden) {
+        moreMenu.hidden = !open;
+        moreBtn.setAttribute('aria-expanded', String(open));
+        moreMenu.querySelector('[data-act="export"]').disabled = !allCards.length;
+        if (open) moreMenu.querySelector('button:not([disabled])')?.focus();
+    }
+    moreBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
+    moreMenu.addEventListener('click', (e) => {
+        const act = e.target.closest('[data-act]')?.dataset.act;
+        toggleMenu(false);
+        if (act === 'import') importFileInput.click();
+        if (act === 'export') exportCards();
+    });
+    document.addEventListener('click', (e) => {
+        if (!moreMenu.hidden && !e.target.closest('.fc-more')) toggleMenu(false);
     });
 
-    function escapeHtml(str) {
-        return String(str)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
-    }
-
-    function escapeRegex(string) {
-        return string.replace(/[/\-\\^$*+?.()|[\]{}]/g, '\\$&');
-    }
-
-    // ========== Theme Initialization ==========
-    const themeToggleBtn = document.getElementById('themeToggleBtn');
-    const themeIcon = document.getElementById('themeIcon');
-
-    function applyTheme(theme) {
-        if (theme === 'dark') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-            setIcon(themeIcon, 'sun', { size: 16 });
-        } else {
-            document.documentElement.removeAttribute('data-theme');
-            setIcon(themeIcon, 'moon', { size: 16 });
-        }
-    }
-
-    // Load initial theme (light is default)
-    chrome.storage.local.get(['globalTheme'], (data) => {
-        applyTheme(data.globalTheme === 'dark' ? 'dark' : 'light');
-    });
-
-    // Toggle button click
-    if (themeToggleBtn) {
-        themeToggleBtn.addEventListener('click', () => {
-            const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-            const newTheme = isDark ? 'light' : 'dark';
-            chrome.storage.local.set({ globalTheme: newTheme });
-            applyTheme(newTheme); // Apply locally IMMEDIATELY
+    // ---------- Export / Import (JSON backup) ----------
+    function exportCards() {
+        chrome.runtime.sendMessage({ action: 'getFlashcards' }, (response) => {
+            const cards = response && response.success ? response.data || [] : [];
+            if (!cards.length) return lpToast('Không có thẻ để xuất', { type: 'error' });
+            const stamp = new Date().toISOString().slice(0, 10);
+            const blob = new Blob([JSON.stringify(cards, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `flashcards-${stamp}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            lpToast(`Đã xuất ${cards.length} thẻ`);
         });
     }
+    exportBtn.addEventListener('click', exportCards);
 
-    // Listen for global theme changes across tabs
-    chrome.storage.onChanged.addListener((changes) => {
-        if (changes.globalTheme) {
-            applyTheme(changes.globalTheme.newValue === 'dark' ? 'dark' : 'light');
-        }
+    ['importBtn', 'emptyImportBtn'].forEach((id) => $(id).addEventListener('click', () => importFileInput.click()));
+
+    $('formatBtn').addEventListener('click', () => {
+        lpToast('Định dạng file nhập', {
+            type: 'info',
+            duration: 8000,
+            desc: 'Mảng JSON các thẻ: [{"word": "resilient", "translation": "kiên cường", "example": "…"}]. File “Xuất JSON” dùng đúng định dạng này.',
+        });
     });
 
+    importFileInput.addEventListener('change', () => {
+        const file = importFileInput.files && importFileInput.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = () => {
+            let cards;
+            try {
+                let text = String(reader.result || '');
+                if (text.charCodeAt(0) === 0xfeff) text = text.slice(1); // strip BOM
+                const data = JSON.parse(text);
+                cards = Array.isArray(data) ? data : Array.isArray(data && data.cards) ? data.cards : null;
+                if (!cards) throw new Error('JSON phải là một mảng thẻ');
+            } catch (err) {
+                lpToast('File không hợp lệ', { type: 'error', desc: err.message });
+                importFileInput.value = '';
+                return;
+            }
+
+            // Validation, coercion and dedupe happen in the background worker.
+            chrome.runtime.sendMessage({ action: 'importFlashcards', cards }, (response) => {
+                importFileInput.value = '';
+                if (!response || !response.success) {
+                    lpToast('Nhập thất bại', { type: 'error', desc: response ? response.error : 'Lỗi không xác định' });
+                    return;
+                }
+                const { added, skipped } = response;
+                lpToast(`Đã nhập ${added} thẻ`, {
+                    type: added > 0 ? 'success' : 'error',
+                    desc: skipped > 0 ? `Bỏ qua ${skipped} thẻ trùng hoặc không hợp lệ` : '',
+                });
+                if (added > 0) loadCards();
+            });
+        };
+        reader.onerror = () => {
+            lpToast('Không đọc được file', { type: 'error' });
+            importFileInput.value = '';
+        };
+        reader.readAsText(file);
+    });
+
+    loadCards();
 });

@@ -3,141 +3,178 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lingo - Học từ vựng</title>
-    <link rel="stylesheet" href="../../shared/theme.css">
+    <title>Lingo - Học</title>
+    <link rel="stylesheet" href="../../shared/tokens.css">
+    <link rel="stylesheet" href="../../shared/components.css">
     <link rel="stylesheet" href="study.css">
 </head>
-<body>
-    <div class="lp-study">
-        <header class="lp-study-header">
-            <button class="lp-study-back" id="closeBtn" title="Về Flashcards">
-                <span data-icon="arrow-left" data-icon-size="18"></span>
-            </button>
-            <div class="lp-study-progress">
-                <span class="lp-study-progress-text" id="progressText">0 / 0</span>
-                <div class="lp-study-progress-bar"><div class="lp-study-progress-fill" id="progressFill"></div></div>
+<body class="lp-base">
+    <header class="st-top">
+        <button class="btn btn--ghost btn--sm st-exit" id="closeBtn" type="button" title="Thoát (Esc)" aria-label="Thoát">
+            <span class="st-exit-back" data-icon="arrow-left" data-icon-size="14"></span>
+            <span class="st-exit-x" data-icon="x" data-icon-size="16"></span>
+            <span class="st-exit-label">Thoát</span>
+        </button>
+        <div class="st-progress">
+            <div class="st-progress-bar" role="progressbar" aria-label="Tiến độ"><div class="st-progress-fill" id="progressFill"></div></div>
+            <span class="st-progress-text mono" id="progressText">0 / 0</span>
+        </div>
+        <button class="btn btn--ghost btn--sm btn-icon" id="themeToggleBtn" type="button" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">
+            <span data-icon="sun-moon" data-icon-size="15"></span>
+        </button>
+    </header>
+
+    <main class="st-main">
+        <div id="loadingState" class="st-card st-state" aria-busy="true">
+            <span class="skeleton" style="width:40%"></span>
+            <span class="skeleton" style="width:70%"></span>
+            <div class="skeleton-label">Đang tải phiên học…</div>
+        </div>
+
+        <!-- No due cards -->
+        <div id="emptyState" class="st-card st-state" hidden>
+            <div class="empty">
+                <div class="empty-icon"><span data-icon="calendar-check" data-icon-size="18"></span></div>
+                <div class="empty-title" id="emptyTitle">Không có thẻ đến hạn</div>
+                <div class="empty-desc" id="emptyDesc">Bạn đã ôn xong hôm nay.</div>
+                <div class="empty-actions">
+                    <button class="btn btn--primary" id="backToGridBtn" type="button"><span data-icon="layers" data-icon-size="15"></span>Về Thẻ từ</button>
+                    <button class="btn btn--ghost" id="studyAllEmptyBtn" type="button">Ôn trước</button>
+                </div>
             </div>
-            <button class="lp-study-theme-toggle" id="themeToggleBtn" title="Đổi giao diện sáng/tối">
-                <span id="themeIcon"></span>
-            </button>
-        </header>
+        </div>
 
-        <main class="lp-study-main">
-            <div id="loadingState" class="lp-study-state">
-                <div class="lp-study-state-icon"><span data-icon="loader" data-icon-size="30" data-icon-class="lp-spin"></span></div>
-                <p>Đang tải phiên học...</p>
+        <!-- Finish -->
+        <div id="doneState" class="st-card st-done" hidden>
+            <h1 class="st-done-title">Hoàn thành phiên học</h1>
+            <p class="st-done-sub" id="doneSub"></p>
+            <div class="st-stats">
+                <div class="st-stat"><div class="st-stat-num is-ok" id="correctText">0</div><div class="st-stat-label">Đúng</div></div>
+                <div class="st-stat"><div class="st-stat-num is-bad" id="mistakesText">0</div><div class="st-stat-label">Sai</div></div>
+                <div class="st-stat"><div class="st-stat-num" id="accuracyText">0%</div><div class="st-stat-label">Tỉ lệ đúng</div></div>
+            </div>
+            <div id="missedBlock">
+                <div class="label-caps st-missed-label">Từ trả lời sai</div>
+                <div class="st-missed" id="reviewLog"></div>
+            </div>
+            <div class="st-done-actions">
+                <button class="btn btn--primary" id="studyAllDoneBtn" type="button"><span data-icon="rotate-cw" data-icon-size="15"></span>Học tiếp</button>
+                <button class="btn btn--secondary" id="doneBackBtn" type="button"><span data-icon="layers" data-icon-size="15"></span>Về Thẻ từ</button>
+            </div>
+        </div>
+
+        <!-- Exercise -->
+        <section id="exerciseStage" class="st-card st-ex" hidden aria-live="polite">
+            <div class="st-ex-head">
+                <span class="label-caps" id="typeBadge">—</span>
+                <span class="st-ex-hint" id="typeHint"></span>
             </div>
 
-            <div id="emptyState" class="lp-study-state" hidden>
-                <div class="lp-study-state-icon is-success"><span data-icon="check-circle" data-icon-size="36"></span></div>
-                <h2>Đã ôn hết!</h2>
-                <p>Không còn thẻ nào đến hạn ôn. Bạn vẫn có thể ôn lại tất cả bất cứ lúc nào.</p>
-                <button class="lp-btn-primary" id="studyAllEmptyBtn">Ôn lại tất cả</button>
-                <button class="lp-btn-secondary" id="backToGridBtn">Về Flashcards</button>
+            <!-- 1. word → translation -->
+            <div class="st-panel" id="panelChoice" hidden>
+                <div class="st-word-row">
+                    <span class="st-word" id="choiceWord"></span>
+                    <button class="btn btn--secondary btn--xs btn-icon" id="choiceSpeak" type="button" title="Nghe (Space)" aria-label="Nghe phát âm"><span data-icon="volume-2" data-icon-size="14"></span></button>
+                </div>
+                <div class="st-options" id="choiceGrid"></div>
             </div>
 
-            <div id="doneState" class="lp-study-state" hidden>
-                <div class="lp-study-state-icon is-celebrate"><span data-icon="award" data-icon-size="36"></span></div>
-                <h2>Hoàn thành phiên học!</h2>
-                <p>
-                    <span class="lp-study-stat-correct" id="masteredText">0 / 0</span> đã thuộc
-                    · <span class="lp-study-stat-wrong" id="mistakesText">0</span> lỗi
-                </p>
-                <div class="lp-study-accuracy"><span data-icon="target" data-icon-size="14"></span> <span id="accuracyText">0%</span> đúng ngay lần đầu</div>
-                <div class="lp-study-review-log" id="reviewLog"></div>
-                <button class="lp-btn-primary" id="studyAllDoneBtn">Ôn lại tất cả</button>
-                <button class="lp-btn-secondary" id="doneBackBtn">Về Flashcards</button>
+            <!-- 2. translation → word -->
+            <div class="st-panel" id="panelReverse" hidden>
+                <div class="st-pre">Từ nào có nghĩa là</div>
+                <div class="st-word st-word--md" id="reversePrompt"></div>
+                <div class="st-options st-options--2" id="reverseGrid"></div>
             </div>
 
-            <div id="exerciseStage" class="lp-study-stage" hidden>
-                <div class="lp-study-meta">
-                    <span class="lp-study-type-badge" id="typeBadge">—</span>
+            <!-- 3. type the translation -->
+            <div class="st-panel" id="panelType" hidden>
+                <div class="st-word-row">
+                    <span class="st-word" id="typeWord"></span>
+                    <button class="btn btn--secondary btn--xs btn-icon" id="typeSpeak" type="button" title="Nghe" aria-label="Nghe phát âm"><span data-icon="volume-2" data-icon-size="14"></span></button>
                 </div>
-
-                <!-- Multiple choice (word → translation) -->
-                <div class="lp-study-panel" id="panelChoice" hidden>
-                    <div class="lp-study-prompt">Chọn bản dịch đúng</div>
-                    <div class="lp-study-prompt-word">
-                        <span id="choiceWord"></span>
-                        <button class="lp-study-speak" id="choiceSpeak" title="Nghe"><span data-icon="volume" data-icon-size="15"></span></button>
-                    </div>
-                    <div class="lp-study-choices" id="choiceGrid"></div>
+                <div class="st-input-row">
+                    <input type="text" class="input st-input" id="typeInput" placeholder="Gõ nghĩa tiếng Việt…" aria-label="Nghĩa của từ" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="btn btn--secondary st-submit" id="typeSubmit" type="button">Kiểm tra</button>
                 </div>
-
-                <!-- Type translation -->
-                <div class="lp-study-panel" id="panelType" hidden>
-                    <div class="lp-study-prompt">Gõ bản dịch</div>
-                    <div class="lp-study-prompt-word">
-                        <span id="typeWord"></span>
-                        <button class="lp-study-speak" id="typeSpeak" title="Nghe"><span data-icon="volume" data-icon-size="15"></span></button>
-                    </div>
-                    <input type="text" class="lp-study-input" id="typeInput" placeholder="Câu trả lời của bạn..." autocomplete="off" autocapitalize="off" spellcheck="false">
-                    <button class="lp-btn-primary lp-study-submit" id="typeSubmit">Kiểm tra (Enter)</button>
-                </div>
-
-                <!-- Fill in the blank -->
-                <div class="lp-study-panel" id="panelFill" hidden>
-                    <div class="lp-study-prompt">Điền từ còn thiếu</div>
-                    <div class="lp-study-fill" id="fillSentence"></div>
-                    <div class="lp-study-fill-hint" id="fillHint"></div>
-                    <input type="text" class="lp-study-input" id="fillInput" placeholder="Từ còn thiếu..." autocomplete="off" autocapitalize="off" spellcheck="false">
-                    <button class="lp-btn-primary lp-study-submit" id="fillSubmit">Kiểm tra (Enter)</button>
-                </div>
-
-                <!-- Listening -->
-                <div class="lp-study-panel" id="panelListen" hidden>
-                    <div class="lp-study-prompt">Nghe và chọn từ bạn nghe được</div>
-                    <button class="lp-study-speak-big" id="listenPlay" title="Phát lại"><span data-icon="volume" data-icon-size="18"></span> Nghe lại</button>
-                    <div class="lp-study-choices" id="listenGrid"></div>
-                </div>
-
-                <!-- Reverse multiple choice (translation → word) -->
-                <div class="lp-study-panel" id="panelReverse" hidden>
-                    <div class="lp-study-prompt">Chọn từ đúng với nghĩa</div>
-                    <div class="lp-study-prompt-word" id="reversePrompt"></div>
-                    <div class="lp-study-choices" id="reverseGrid"></div>
-                </div>
-
-                <!-- Scramble (rearrange letters) -->
-                <div class="lp-study-panel" id="panelScramble" hidden>
-                    <div class="lp-study-prompt">Sắp xếp lại thành từ đúng</div>
-                    <div class="lp-study-scramble" id="scrambleTiles"></div>
-                    <div class="lp-study-fill-hint" id="scrambleHint"></div>
-                    <input type="text" class="lp-study-input" id="scrambleInput" placeholder="Từ đúng..." autocomplete="off" autocapitalize="off" spellcheck="false">
-                    <button class="lp-btn-primary lp-study-submit" id="scrambleSubmit">Kiểm tra (Enter)</button>
-                </div>
-
-                <!-- Dictation (listen, then type the word) -->
-                <div class="lp-study-panel" id="panelDictation" hidden>
-                    <div class="lp-study-prompt">Nghe và gõ lại từ</div>
-                    <button class="lp-study-speak-big" id="dictationPlay" title="Phát lại"><span data-icon="volume" data-icon-size="18"></span> Nghe lại</button>
-                    <input type="text" class="lp-study-input" id="dictationInput" placeholder="Gõ từ bạn nghe được..." autocomplete="off" autocapitalize="off" spellcheck="false">
-                    <button class="lp-btn-primary lp-study-submit" id="dictationSubmit">Kiểm tra (Enter)</button>
-                </div>
-
-                <!-- Match (pair words with translations) -->
-                <div class="lp-study-panel" id="panelMatch" hidden>
-                    <div class="lp-study-prompt">Ghép từ với nghĩa đúng</div>
-                    <div class="lp-study-match">
-                        <div class="lp-study-match-col" id="matchWords"></div>
-                        <div class="lp-study-match-col" id="matchTranslations"></div>
-                    </div>
-                </div>
-
-                <!-- Feedback -->
-                <div class="lp-study-feedback" id="feedback" hidden>
-                    <div class="lp-study-feedback-icon" id="feedbackIcon"></div>
-                    <div class="lp-study-feedback-title" id="feedbackTitle"></div>
-                    <div class="lp-study-feedback-detail" id="feedbackDetail"></div>
-                    <button class="lp-btn-primary" id="continueBtn">Tiếp tục (Enter)</button>
-                </div>
-
-                <button class="lp-study-skip" id="skipBtn" type="button"><span data-icon="eye" data-icon-size="14"></span> Bỏ qua / Hiện đáp án</button>
             </div>
-        </main>
-    </div>
+
+            <!-- 4. fill the blank -->
+            <div class="st-panel" id="panelFill" hidden>
+                <div class="st-sentence" id="fillSentence"></div>
+                <input type="text" class="st-blank-input" id="fillInput" aria-label="Từ còn thiếu" autocomplete="off" autocapitalize="off" spellcheck="false">
+                <div class="st-sub" id="fillHint"></div>
+                <div class="st-pattern mono" id="fillPattern"></div>
+                <div class="st-input-row st-input-row--center">
+                    <button class="btn btn--secondary st-submit" id="fillSubmit" type="button">Kiểm tra</button>
+                </div>
+            </div>
+
+            <!-- 5. listen → pick the word -->
+            <div class="st-panel" id="panelListen" hidden>
+                <div class="st-audio">
+                    <button class="st-play" id="listenPlay" type="button" title="Phát lại (Space)" aria-label="Phát âm thanh"><span data-icon="volume-2" data-icon-size="26"></span></button>
+                    <button class="btn btn--ghost btn--xs st-slow" type="button" aria-label="Phát chậm"><span data-icon="turtle" data-icon-size="14"></span>Phát chậm</button>
+                </div>
+                <div class="st-options st-options--2" id="listenGrid"></div>
+            </div>
+
+            <!-- 6. scramble -->
+            <div class="st-panel" id="panelScramble" hidden>
+                <div class="st-pre">Nghĩa</div>
+                <div class="st-word st-word--md" id="scrambleHint"></div>
+                <div class="st-tiles" id="scrambleTiles"></div>
+                <div class="st-input-row">
+                    <input type="text" class="input st-input mono" id="scrambleInput" placeholder="Gõ từ đúng…" aria-label="Từ đã sắp xếp" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="btn btn--secondary st-submit" id="scrambleSubmit" type="button">Kiểm tra</button>
+                </div>
+            </div>
+
+            <!-- 7. dictation -->
+            <div class="st-panel" id="panelDictation" hidden>
+                <div class="st-audio">
+                    <button class="st-play" id="dictationPlay" type="button" title="Phát lại (Space)" aria-label="Phát âm thanh"><span data-icon="volume-2" data-icon-size="26"></span></button>
+                    <button class="btn btn--ghost btn--xs st-slow" type="button" aria-label="Phát chậm"><span data-icon="turtle" data-icon-size="14"></span>Phát chậm</button>
+                </div>
+                <div class="st-input-row">
+                    <input type="text" class="input st-input mono" id="dictationInput" placeholder="Gõ từ bạn nghe được…" aria-label="Từ bạn nghe được" autocomplete="off" autocapitalize="off" spellcheck="false">
+                    <button class="btn btn--secondary st-submit" id="dictationSubmit" type="button">Kiểm tra</button>
+                </div>
+            </div>
+
+            <!-- 8. match -->
+            <div class="st-panel" id="panelMatch" hidden>
+                <div class="st-match">
+                    <div class="st-match-col" id="matchWords"></div>
+                    <div class="st-match-col" id="matchTranslations"></div>
+                </div>
+                <div class="st-sub" id="matchCount"></div>
+            </div>
+
+            <div class="st-skip-row">
+                <button class="btn btn--ghost btn--sm" id="skipBtn" type="button">Không nhớ</button>
+            </div>
+
+            <!-- Feedback bar -->
+            <div class="st-feedback" id="feedback" role="status" hidden>
+                <span class="st-feedback-icon" id="feedbackIcon"></span>
+                <div class="st-feedback-body">
+                    <div class="st-feedback-title" id="feedbackTitle"></div>
+                    <div class="st-feedback-detail" id="feedbackDetail"></div>
+                </div>
+                <button class="btn btn--primary btn--sm st-continue" id="continueBtn" type="button">Tiếp tục <span class="kbd">Enter</span></button>
+            </div>
+        </section>
+    </main>
+
+    <footer class="st-keys" id="keyHints">
+        <span><span class="kbd">1</span> – <span class="kbd">4</span> chọn</span>
+        <span><span class="kbd">Space</span> nghe</span>
+        <span><span class="kbd">Enter</span> tiếp tục</span>
+        <span><span class="kbd">Esc</span> thoát</span>
+    </footer>
 
     <script src="../../shared/icons.js"></script>
+    <script src="../../shared/ui.js"></script>
     <script src="study.js"></script>
 </body>
 </html>

@@ -1,0 +1,112 @@
+/* Lingo design tokens — Light (:root/:host) & Dark ([data-theme="dark"]). Source: design_handoff_lingo_redesign/tokens.css. :host lets the content script use them inside its shadow root. */
+:root, :host {
+  /* Typography */
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; --fs-14: 14px; --fs-16: 16px;
+  --fs-18: 18px; --fs-20: 20px; --fs-24: 24px; --fs-32: 32px; --fs-40: 40px;
+  --fw-regular: 400; --fw-medium: 500; --fw-semibold: 600; --fw-bold: 700;
+  --lh-tight: 1.25; --lh-normal: 1.5; --lh-relaxed: 1.6;
+
+  /* Spacing (4px grid) */
+  --sp-0: 0; --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px;
+  --sp-6: 24px; --sp-8: 32px; --sp-10: 40px; --sp-12: 48px; --sp-16: 64px;
+
+  /* Radius */
+  --r-xs: 4px; --r-sm: 6px; --r-md: 8px; --r-lg: 10px;
+
+  /* Control heights */
+  --h-sm: 28px; --h-md: 32px; --h-lg: 40px;
+
+  /* Neutrals (zinc) */
+  --bg: #ffffff;
+  --bg-subtle: #fafafa;
+  --bg-muted: #f4f4f5;
+  --bg-hover: #f4f4f5;
+  --bg-active: #e4e4e7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --border: #e4e4e7;
+  --border-strong: #d4d4d8;
+  --text: #18181b;
+  --text-2: #52525b;
+  --text-3: #71717a;
+  --text-4: #a1a1aa;
+
+  /* Accent (single) */
+  --accent: #4F46E5;
+  --accent-hover: #4338CA;
+  --accent-active: #3730A3;
+  --accent-subtle: #EEF2FF;
+  --accent-border: #C7D2FE;
+  --accent-text: #4338CA;
+  --on-accent: #ffffff;
+  --highlight: rgba(79, 70, 229, 0.12);
+
+  /* Status — only for correct / wrong / warning */
+  --success: #16a34a; --success-subtle: #f0fdf4; --success-border: #bbf7d0; --success-text: #15803d;
+  --danger: #dc2626;  --danger-subtle: #fef2f2;  --danger-border: #fecaca;  --danger-text: #b91c1c;
+  --warning: #d97706; --warning-subtle: #fffbeb; --warning-border: #fde68a; --warning-text: #b45309;
+
+  /* Diff */
+  --diff-del-bg: #fee2e2; --diff-del-text: #b91c1c;
+  --diff-ins-bg: #dcfce7; --diff-ins-text: #166534;
+
+  /* Tooltip (in-page hover translation) */
+  --tooltip-bg: #18181b; --tooltip-text: #fafafa; --tooltip-text-2: #a1a1aa;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.05);
+  --shadow-md: 0 4px 12px rgba(24, 24, 27, 0.08);
+  --shadow-lg: 0 12px 32px rgba(24, 24, 27, 0.14), 0 2px 6px rgba(24, 24, 27, 0.06);
+  --ring-overlay: 0 0 0 1px rgba(24, 24, 27, 0.06);
+  --focus-ring: 0 0 0 3px rgba(79, 70, 229, 0.28);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 120ms; --dur: 180ms; --dur-slow: 260ms;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #09090b;
+  --bg-subtle: #0f0f12;
+  --bg-muted: #18181b;
+  --bg-hover: #1f1f23;
+  --bg-active: #27272a;
+  --surface: #111114;
+  --surface-raised: #18181b;
+  --border: #27272a;
+  --border-strong: #3f3f46;
+  --text: #fafafa;
+  --text-2: #a1a1aa;
+  --text-3: #8b8b95;
+  --text-4: #5c5c66;
+
+  --accent: #6366F1;
+  --accent-hover: #818CF8;
+  --accent-active: #4F46E5;
+  --accent-subtle: rgba(99, 102, 241, 0.14);
+  --accent-border: rgba(99, 102, 241, 0.38);
+  --accent-text: #A5B4FC;
+  --on-accent: #ffffff;
+  --highlight: rgba(99, 102, 241, 0.24);
+
+  --success: #22c55e; --success-subtle: rgba(34, 197, 94, 0.12); --success-border: rgba(34, 197, 94, 0.32); --success-text: #4ade80;
+  --danger: #ef4444;  --danger-subtle: rgba(239, 68, 68, 0.12);  --danger-border: rgba(239, 68, 68, 0.32);  --danger-text: #f87171;
+  --warning: #f59e0b; --warning-subtle: rgba(245, 158, 11, 0.12); --warning-border: rgba(245, 158, 11, 0.32); --warning-text: #fbbf24;
+
+  --diff-del-bg: rgba(239, 68, 68, 0.18); --diff-del-text: #fca5a5;
+  --diff-ins-bg: rgba(34, 197, 94, 0.18); --diff-ins-text: #86efac;
+
+  --tooltip-bg: #27272a; --tooltip-text: #fafafa; --tooltip-text-2: #a1a1aa;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --ring-overlay: 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --focus-ring: 0 0 0 3px rgba(99, 102, 241, 0.4);
+
+  color-scheme: dark;
+}
