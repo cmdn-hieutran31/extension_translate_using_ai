@@ -140,3 +140,5 @@ html.lp-panel #openSidePanelBtn { display: none; }
 .pp-foot-btn .badge-count { font-family: var(--font); font-weight: var(--fw-semibold); }
 .pp-model { min-width: 0; padding: 4px; border: 0; background: none; color: var(--text-3); font: var(--fs-11) / 1 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: var(--r-xs); }
 .pp-model:hover { color: var(--text-2); }
+/* Unbounded is wide: the 360px popup can't fit 4 nav labels + model name, so the model badge shows only in the (wider) side panel. */
+html:not(.lp-panel) .pp-model { display: none; }

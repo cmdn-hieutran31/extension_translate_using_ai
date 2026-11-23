@@ -2,41 +2,8 @@
 
 // FSRS scheduler (defines self.FSRS). Classic SW: path resolves relative to this script's URL.
 importScripts('../shared/fsrs.js');
-
-// ========== ON-DEVICE CHROME AI (via offscreen document) ==========
-// Translator / LanguageDetector / Prompt API don't exist in service workers,
-// so shared/local-ai.js runs in a hidden offscreen page. Returns null when unavailable.
-let offscreenCreating = null;
-async function runLocalAI(action, payload, timeoutMs = 8000) {
-    try {
-        if (!chrome.offscreen) return null;
-        if (!(await chrome.offscreen.hasDocument())) {
-            offscreenCreating ??= chrome.offscreen
-                .createDocument({
-                    url: 'pages/offscreen/offscreen.html',
-                    reasons: ['DOM_PARSER'],
-                    justification: 'Run Chrome built-in on-device AI (Translator/Prompt API), unavailable in service workers',
-                })
-                .finally(() => (offscreenCreating = null));
-            await offscreenCreating;
-        }
-        const res = await Promise.race([
-            chrome.runtime.sendMessage({ target: 'offscreen', action, ...payload }),
-            new Promise((r) => setTimeout(() => r(null), timeoutMs)),
-        ]);
-        return res?.success ? res.data : null;
-    } catch (e) {
-        console.log('[AI Translator] On-device AI unavailable:', e.message);
-        return null;
-    }
-}
-
-async function translateOnDevice(text, targetLang) {
-    const data = await runLocalAI('localTranslate', { text, targetLang });
-    return data
-        ? { success: true, data: data.translation, detectedLanguage: data.detectedLanguage, source: 'chrome' }
-        : { success: false, error: 'Chrome on-device translation unavailable' };
-}
+// TTS.speak via chrome.tts; content scripts relay ttsSpeak/ttsStop here (they have no chrome.tts).
+importScripts('../shared/tts.js');
 
 // Helper function to fetch with timeout
 async function fetchWithTimeout(resource, options = {}) {
@@ -229,25 +196,78 @@ function setCachedTranslation(cacheKey, response) {
     }
 }
 
+const LANGUAGE_NAMES = {
+    en: 'English', vi: 'Vietnamese', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', pt: 'Portuguese',
+    ru: 'Russian', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', ar: 'Arabic', hi: 'Hindi',
+};
+
+// Flashcard example: one short, easy sentence using the word in the card's meaning + its translation.
+async function generateExampleWithGemini(word, meaning, context, targetLang) {
+    const targetLanguage = LANGUAGE_NAMES[targetLang] || 'Vietnamese';
+    const ctx = String(context || '').trim().slice(0, 400);
+    const ctxLine = ctx ? `Where the learner met it (use only to pick the right sense): "${ctx}"\n` : '';
+    const prompt = `You write example sentences for a language learner's flashcard.
+
+Word or phrase: "${word}"
+Meaning on the card (${targetLanguage}): "${meaning}"
+${ctxLine}
+Write ONE example sentence in the word's own language that:
+- uses "${word}" exactly as written, in the sense given by the meaning above;
+- is short (at most 15 words), natural, everyday, and easy to understand (CEFR A2-B1);
+- makes the meaning clear from the sentence itself.
+Then translate that sentence naturally into ${targetLanguage}.
+Return "example" and "translation" only.`;
+
+    try {
+        const data = await callGeminiAPI(
+            {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    temperature: 0.7, // some variety: "Tạo lại" should give a different sentence
+                    maxOutputTokens: 1024,
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                        type: 'OBJECT',
+                        properties: { example: { type: 'STRING' }, translation: { type: 'STRING' } },
+                        required: ['example', 'translation'],
+                    },
+                },
+            },
+            { timeout: 15000 }
+        );
+        const parsed = JSON.parse(data.text);
+        if (!parsed.example?.trim()) return { success: false, error: 'Gemini không trả về câu ví dụ' };
+        return {
+            success: true,
+            data: { example: parsed.example.trim(), exampleTranslation: String(parsed.translation || '').trim() },
+        };
+    } catch (error) {
+        if (error.code === 'NO_API_KEY') return { success: false, error: 'NO_API_KEY' };
+        return { success: false, error: error instanceof SyntaxError ? 'Gemini trả về kết quả không hoàn chỉnh' : error.message };
+    }
+}
+
+// Right after a card is saved: replace the sentence captured from the page (often cut off or hard to
+// read) with a short AI example + translation. Setting `autoExampleEnabled` (default on); silently
+// skipped without an API key or when the user typed their own example in the "Thêm thẻ" dialog.
+async function autoGenerateExample(card) {
+    try {
+        const { autoExampleEnabled, savedTargetLang } = await chrome.storage.local.get(['autoExampleEnabled', 'savedTargetLang']);
+        if (autoExampleEnabled === false || !card.translation || !(await hasApiKey())) return;
+        if (card.context === 'manual' && card.example) return;
+        const r = await generateExampleWithGemini(card.word, card.translation, card.example, savedTargetLang || 'vi');
+        if (!r.success) return;
+        await updateFlashcard(card.id, r.data);
+        // An open Thẻ từ page shows the new example without a reload.
+        chrome.storage.local.set({ flashcardExampleUpdate: { id: card.id, ...r.data, at: Date.now() } });
+    } catch (error) {
+        console.warn('[AI Translator] Auto example failed:', error);
+    }
+}
+
 // Helper function to translate text using Gemini API
 async function translateTextWithGemini(text, targetLang, context = '') {
-    const languageNames = {
-        en: 'English',
-        vi: 'Vietnamese',
-        es: 'Spanish',
-        fr: 'French',
-        de: 'German',
-        it: 'Italian',
-        pt: 'Portuguese',
-        ru: 'Russian',
-        ja: 'Japanese',
-        ko: 'Korean',
-        zh: 'Chinese',
-        ar: 'Arabic',
-        hi: 'Hindi',
-    };
-
-    const targetLanguage = languageNames[targetLang] || 'Vietnamese';
+    const targetLanguage = LANGUAGE_NAMES[targetLang] || 'Vietnamese';
 
     // Only include the context block if it actually adds information beyond the text itself.
     const cleanContext = (context || '').trim();
@@ -472,6 +492,7 @@ async function checkDictionaryWithGoogle(text, targetLang) {
         return {
             success: true,
             data: { translation, dictionary },
+            detectedLanguage: typeof data[2] === 'string' ? data[2] : null, // gtx: data[2] = detected source code
             source: 'google_dict',
         };
     } catch (error) {
@@ -571,19 +592,17 @@ Rules:
 
 // Handle extension installation
 chrome.runtime.onInstalled.addListener(() => {
-    console.log('AI Translator extension installed');
-
     // Create context menus (removeAll first: onInstalled also fires on updates)
     chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
         id: 'translate-text',
-        title: 'Translate with AI',
+        title: 'Dịch “%s”',
         contexts: ['selection'],
     });
 
     chrome.contextMenus.create({
         id: 'check-grammar',
-        title: 'Check Grammar with AI',
+        title: 'Kiểm tra ngữ pháp',
         contexts: ['selection'],
     });
 
@@ -595,7 +614,7 @@ chrome.runtime.onInstalled.addListener(() => {
 
     chrome.contextMenus.create({
         id: 'open-settings',
-        title: 'Open AI Translator Settings',
+        title: 'Cài đặt Lingo',
         contexts: ['all'],
     });
     });
@@ -640,7 +659,7 @@ async function checkAndNotifyDueCards() {
     const last = lastStudyReminderAt ? new Date(lastStudyReminderAt).getTime() : 0;
     if (Date.now() - last < STUDY_RENOTIFY_COOLDOWN_MS) return;
 
-    const due = await getDueFlashcards();
+    const due = await getDueFlashcards(Infinity); // count all due cards, not just one batch
     if (!due || due.length === 0) return;
 
     const count = due.length;
@@ -668,16 +687,30 @@ chrome.notifications.onClicked.addListener((notificationId) => {
     }
 });
 
+// Pages like chrome://, the Web Store or the PDF viewer can't run content scripts: instead of a
+// silent shortcut / menu click, flag the toolbar icon on that tab and explain in its tooltip.
+function flagUnsupportedTab(tabId) {
+    chrome.action.setBadgeBackgroundColor({ tabId, color: '#d93025' });
+    chrome.action.setBadgeText({ tabId, text: '!' });
+    chrome.action.setTitle({ tabId, title: 'Lingo không chạy được trên trang này (trang hệ thống, Web Store hoặc PDF).' });
+    // ponytail: setTimeout dies with the service worker; tab badges also reset on navigation anyway.
+    setTimeout(() => {
+        chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+        chrome.action.setTitle({ tabId, title: chrome.runtime.getManifest().name }).catch(() => {});
+    }, 4000);
+}
+
 // Send to the tab's content script; inject it first if the tab predates install/reload.
 function sendToContent(tabId, message) {
     if (tabId == null || tabId < 0) return;
     chrome.tabs.sendMessage(tabId, message, () => {
         if (!chrome.runtime.lastError) return;
         chrome.scripting.executeScript(
-            { target: { tabId }, files: ['shared/icons.js', 'src/content.js'] },
+            { target: { tabId }, files: ['shared/icons.js', 'shared/tts.js', 'src/content.js', 'src/highlight.js'] },
             () => {
                 if (chrome.runtime.lastError) {
                     console.error('[AI Translator] Cannot inject content script:', chrome.runtime.lastError.message);
+                    flagUnsupportedTab(tabId);
                     return;
                 }
                 setTimeout(() => chrome.tabs.sendMessage(tabId, message, () => void chrome.runtime.lastError), 300);
@@ -841,6 +874,13 @@ function openDatabase() {
             }
         };
     });
+}
+
+const MAX_CARD_WORD_LENGTH = 100;
+
+// Open tabs re-highlight saved words when this key changes (chrome.storage.onChanged reaches every tab).
+function notifyCardsChanged() {
+    chrome.storage.local.set({ flashcardsChangedAt: Date.now() });
 }
 
 // Add Flashcard
@@ -1144,6 +1184,7 @@ async function importFlashcards(cards) {
                 translation: str(raw.translation),
                 context: str(raw.context),
                 example: str(raw.example),
+                exampleTranslation: str(raw.exampleTranslation),
                 dictionary: Array.isArray(raw.dictionary)
                     ? raw.dictionary
                         .filter((d) => d && typeof d === 'object')
@@ -1180,28 +1221,38 @@ async function importFlashcards(cards) {
 
 // Handle messages from content scripts and popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'translateSelection') {
-        console.log('Text to translate:', request.text);
-        sendResponse({ success: true });
-    } else if (request.action === 'openSettings') {
+    if (request.action === 'openSettings') {
         chrome.tabs.create({ url: 'pages/settings/settings.html' });
         sendResponse({ success: true });
-    } else if (request.action === 'updateUsageStats') {
-        // Forward to settings page if open
-        chrome.tabs.query({}, (tabs) => {
-            tabs.forEach((tab) => {
-                if (tab.url && tab.url.includes('pages/settings/settings.html')) {
-                    chrome.tabs
-                        .sendMessage(tab.id, { action: 'updateUsageStats' })
-                        .catch(() => {});
-                }
-            });
+    } else if (request.action === 'generateExample') {
+        (async () => {
+            const { savedTargetLang } = await chrome.storage.local.get('savedTargetLang');
+            sendResponse(await generateExampleWithGemini(request.word, request.translation, request.context, savedTargetLang || 'vi'));
+        })();
+        return true;
+    } else if (request.action === 'ttsSpeak') {
+        TTS.speak(request.text, {
+            lang: request.lang,
+            rate: request.rate,
+            onend: (err) => sendResponse(err ? { success: false, error: err.error } : { success: true }),
         });
+        return true; // answered when speech ends
+    } else if (request.action === 'ttsStop') {
+        TTS.stop();
+        sendResponse({ success: true });
+    } else if (request.action === 'openFlashcards') {
+        chrome.tabs.create({ url: 'pages/flashcards/flashcards.html' });
         sendResponse({ success: true });
     }
 
     // Flashcard DB Actions
-    else if (request.action === 'getFlashcards') {
+    else if (request.action === 'getSavedWords') {
+        // Light payload for the on-page highlighter (runs on every page load): just the words.
+        getAllFlashcards()
+            .then((cards) => sendResponse({ success: true, data: cards.map((c) => c.word).filter(Boolean) }))
+            .catch((error) => sendResponse({ success: false, error: String(error) }));
+        return true;
+    } else if (request.action === 'getFlashcards') {
         (async () => {
             try {
                 const cards = await getAllFlashcards();
@@ -1217,6 +1268,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         (async () => {
             try {
                 await deleteFlashcard(request.id);
+                notifyCardsChanged();
                 sendResponse({ success: true });
             } catch (error) {
                 sendResponse({ success: false, error: error.toString() });
@@ -1227,6 +1279,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         (async () => {
             try {
                 const updatedCard = await updateFlashcard(request.id, request.data);
+                if ('word' in (request.data || {})) notifyCardsChanged();
                 sendResponse({ success: true, data: updatedCard });
             } catch (error) {
                 sendResponse({ success: false, error: error.toString() });
@@ -1236,8 +1289,28 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     } else if (request.action === 'saveFlashcard') {
         (async () => {
             try {
-                const newCard = await addFlashcard(request.data);
+                // Same word + translation already saved → don't create a duplicate (same rule as import).
+                const norm = (v) => String(v ?? '').trim().toLowerCase();
+                const d = request.data || {};
+                // Flashcards are for words/phrases; a whole paragraph makes every exercise unusable.
+                if (String(d.word || '').trim().length > MAX_CARD_WORD_LENGTH) {
+                    sendResponse({
+                        success: false,
+                        error: `Đoạn chữ quá dài để làm thẻ (tối đa ${MAX_CARD_WORD_LENGTH} ký tự). Hãy chọn một từ hoặc cụm từ.`,
+                    });
+                    return;
+                }
+                const existing = (await getAllFlashcards()).find(
+                    (c) => norm(c.word) === norm(d.word) && norm(c.translation) === norm(d.translation)
+                );
+                if (existing) {
+                    sendResponse({ success: true, duplicate: true, data: existing });
+                    return;
+                }
+                const newCard = await addFlashcard(d);
+                notifyCardsChanged();
                 sendResponse({ success: true, data: newCard });
+                autoGenerateExample(newCard); // after answering: saving never waits on Gemini
             } catch (error) {
                 sendResponse({ success: false, error: error.toString() });
             }
@@ -1305,6 +1378,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             try {
                 const cards = Array.isArray(request.cards) ? request.cards : [];
                 const result = await importFlashcards(cards);
+                if (result.added) notifyCardsChanged();
                 sendResponse({ success: true, ...result });
             } catch (error) {
                 sendResponse({ success: false, error: error.toString() });
@@ -1330,7 +1404,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             try {
                 const targetLang = request.targetLang || 'vi';
                 const { translationEngine } = await chrome.storage.local.get('translationEngine');
-                const engine = request.forceAI ? 'ai' : (translationEngine || 'auto');
+                const engine = request.forceAI ? 'ai' : (!translationEngine || translationEngine === 'chrome' ? 'auto' : translationEngine); // 'chrome' = removed on-device engine
                 const cacheKey = `${engine}|${targetLang}|${request.text}`;
 
                 const saveEntry = (result) => {
@@ -1400,8 +1474,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                                     request.text,
                                     targetLang
                                 );
-                            } else if (engine === 'chrome') {
-                                primary = await translateOnDevice(request.text, targetLang);
                             }
                         } catch (engineError) {
                             primary = { success: false, error: engineError.message };
@@ -1411,11 +1483,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                             finish(primary);
                             return;
                         }
-                        console.log(
-                            `[AI Translator] Selected engine "${engine}" failed, falling back to auto cascade:`,
-                            primary && primary.error
-                        );
-                        // Fall through to the auto cascade below.
+                        // Selected engine failed: fall through to the auto cascade below.
                     }
 
                     const wordsCount = request.text.trim().split(/\s+/).length;
@@ -1430,16 +1498,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                                 finish(googleResult);
                                 return;
                             }
-                        } catch (dictError) {
-                            console.log('Google Dictionary failed, moving to AI:', dictError.message);
+                        } catch {
+                            // fall through to the next engine
                         }
-                    }
-
-                    // Free, private, no quota — preferred over MyMemory when the model is ready.
-                    const localResult = await translateOnDevice(request.text, targetLang);
-                    if (localResult.success) {
-                        finish(localResult);
-                        return;
                     }
 
                     try {
@@ -1451,10 +1512,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                             finish(mmResult);
                             return;
                         }
-                    } catch (mmError) {
-                        console.log('MyMemory failed, falling back to AI:', mmError.message);
+                    } catch {
+                        // fall through to Gemini
                     }
 
+                    // Automatic calls (hover) never fall back to Gemini: they'd burn the key's quota silently.
+                    if (request.background) {
+                        sendResponse({ success: false, error: 'Dịch vụ dịch miễn phí tạm thời không khả dụng.' });
+                        return;
+                    }
                     if (!(await hasApiKey())) {
                         sendResponse({
                             success: false,
@@ -1484,14 +1550,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             try {
                 // If forceAI is true, skip LanguageTool and go straight to Gemini
                 if (!request.forceAI) {
-                    // On-device first: text never leaves the machine.
-                    const local = await runLocalAI('localGrammar', { text: request.text });
-                    if (local) {
-                        sendResponse({ success: true, data: local, source: 'chrome' });
-                        return;
-                    }
-
-                    // Then LanguageTool
+                    // LanguageTool first (free, no key)
                     const ltResult = await checkGrammarWithLanguageTool(
                         request.text
                     );
@@ -1501,10 +1560,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         return;
                     }
 
-                    console.log(
-                        'LanguageTool failed, fallback to Gemini:',
-                        ltResult.error
-                    );
+                    // Auto-check while typing never falls back to Gemini (silent quota burn).
+                    if (request.background) {
+                        sendResponse({ success: false, error: ltResult.error });
+                        return;
+                    }
                 }
 
                 // Fallback to Gemini or if forceAI is true

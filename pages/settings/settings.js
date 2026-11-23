@@ -6,9 +6,9 @@ const apiKeysList = $('apiKeysList');
 const addApiKeyBtn = $('addApiKey');
 const toggleApiKeyBtn = $('toggleApiKey');
 const targetLangSelect = $('targetLang');
-const TOGGLES = ['grammarCheckEnabled', 'inlineTranslationEnabled', 'hoverTranslationEnabled', 'studyReminderEnabled', 'openSidePanelOnClick'];
+const TOGGLES = ['grammarCheckEnabled', 'inlineTranslationEnabled', 'hoverTranslationEnabled', 'savedWordHighlightEnabled', 'autoExampleEnabled', 'studyReminderEnabled', 'openSidePanelOnClick'];
 const DEFAULT_MODEL = 'gemini-3.5-flash-lite'; // keep in sync with DEFAULT_GEMINI_MODEL in background.js
-const MY_MEMORY_DAILY_LIMIT = 10000;
+const MY_MEMORY_DAILY_LIMIT = 5000; // anonymous quota (no `de=` email): mymemory.translated.net/doc/usagelimits.php
 
 let apiKeys = []; // Gemini API keys, rotated automatically by background
 const nf = new Intl.NumberFormat('vi-VN');
@@ -164,7 +164,6 @@ function setupEventListeners() {
 
   targetLangSelect.addEventListener('change', async () => {
     await save({ savedTargetLang: targetLangSelect.value }, `Ngôn ngữ đích: ${targetLangSelect.selectedOptions[0].text}`);
-    refreshLocalAI(); // translator availability depends on the target language
   });
 
   // openSidePanelOnClick is applied by background.js via storage.onChanged.
@@ -289,8 +288,7 @@ async function removeApiKey(index) {
 
 // ===== Live refresh =====
 chrome.runtime.onMessage.addListener((request) => {
-  if (request.action === 'updateUsageStats') loadUsageStats();
-  else if (request.action === 'reloadSettings') loadSettings();
+  if (request.action === 'reloadSettings') loadSettings();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
@@ -336,51 +334,3 @@ async function renderShortcuts() {
     return row;
   }));
 }
-
-// ===== On-device Chrome AI status / download =====
-const LOCAL_AI_BADGE = {
-  available: ['Sẵn sàng', 'badge-status--ready'],
-  downloadable: ['Chưa tải', ''],
-  downloading: ['Đang tải…', 'badge-status--learning'],
-  unavailable: ['Không hỗ trợ', 'badge-status--plain'],
-  unsupported: ['Không hỗ trợ', 'badge-status--plain'],
-};
-const localAiTargetLang = async () => (await chrome.storage.local.get('savedTargetLang')).savedTargetLang || 'vi';
-
-function setLocalAiBadge(el, value) {
-  const [text, cls] = LOCAL_AI_BADGE[value] || [String(value), ''];
-  el.className = `badge-status ${cls}`;
-  el.innerHTML = cls === 'badge-status--plain' ? icon('ban', { size: 11 }) : '';
-  el.append(text);
-  el.title = value === 'unsupported' ? 'Chrome này chưa hỗ trợ API' : '';
-}
-
-async function refreshLocalAI() {
-  try {
-    const s = await LocalAI.status(await localAiTargetLang());
-    setLocalAiBadge($('localAiDetector'), s.detector);
-    setLocalAiBadge($('localAiTranslator'), s.translator);
-    setLocalAiBadge($('localAiGrammar'), s.grammar);
-    $('localAiDownload').hidden = Object.values(s).every((v) => ['available', 'unavailable', 'unsupported'].includes(v));
-  } catch {
-    ['localAiDetector', 'localAiTranslator', 'localAiGrammar'].forEach((id) => setLocalAiBadge($(id), 'Không kiểm tra được'));
-  }
-}
-
-$('localAiDownload').addEventListener('click', async () => {
-  const btn = $('localAiDownload');
-  btn.disabled = true;
-  btn.classList.add('loading');
-  setIcon(btn.querySelector('[data-icon]'), 'loader-circle', { size: 14 });
-  btn.lastElementChild.textContent = 'Đang tải… (vài phút)';
-  try {
-    await LocalAI.download(await localAiTargetLang()); // must start inside this click (user activation)
-  } finally {
-    btn.disabled = false;
-    btn.classList.remove('loading');
-    setIcon(btn.querySelector('[data-icon]'), 'download', { size: 14 });
-    btn.lastElementChild.textContent = 'Tải model';
-    refreshLocalAI();
-  }
-});
-refreshLocalAI();

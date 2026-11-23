@@ -53,7 +53,7 @@
                     <select class="select" id="sourceLang" aria-label="Ngôn ngữ nguồn">
                         <option value="auto">Tự nhận diện</option>
                     </select>
-                    <button class="btn btn--ghost btn--sm btn-icon pp-swap" type="button" disabled title="Đảo chiều" aria-label="Đảo chiều">
+                    <button class="btn btn--ghost btn--sm btn-icon pp-swap" type="button" disabled title="Đảo chiều: dịch ngược bản dịch" aria-label="Đảo chiều">
                         <span data-icon="arrow-right-left" data-icon-size="14"></span>
                     </button>
                     <select class="select" id="targetLang" aria-label="Ngôn ngữ đích">
@@ -102,6 +102,9 @@
                 <button class="pp-foot-btn" id="openFlashcardsBtn" type="button">
                     <span data-icon="layers" data-icon-size="14"></span>Thẻ từ<span class="badge-count" id="dueBadge" hidden></span>
                 </button>
+                <button class="pp-foot-btn" id="openNotesBtn" type="button">
+                    <span data-icon="notebook-pen" data-icon-size="14"></span>Sổ tay
+                </button>
                 <button class="pp-foot-btn" id="openHistoryBtn" type="button">
                     <span data-icon="history" data-icon-size="14"></span>Lịch sử
                 </button>
@@ -114,8 +117,13 @@
         </div>
         <input type="file" id="imageInput" accept="image/*" hidden />
 
+        <script src="../../shared/vendor/motion.js"></script>
+
         <script src="../../shared/icons.js"></script>
+
+        <script src="../../shared/motion-fx.js"></script>
         <script src="../../shared/ui.js"></script>
+        <script src="../../shared/tts.js"></script>
         <script src="popup.js"></script>
     </body>
 </html>

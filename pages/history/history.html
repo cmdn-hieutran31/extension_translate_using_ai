@@ -13,6 +13,7 @@
         <nav class="app-nav">
             <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark"><span data-icon="languages"></span></span>Lingo</a>
             <a class="app-nav-item" href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a class="app-nav-item" href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
             <a class="app-nav-item" href="../history/history.html" aria-current="page"><span data-icon="history"></span>Lịch sử</a>
             <a class="app-nav-item" href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
             <span class="app-nav-spacer"></span>
@@ -36,7 +37,6 @@
                 <div class="seg hist-filter" id="filterChips" role="tablist" aria-label="Lọc theo nguồn">
                     <button class="seg-item" role="tab" aria-selected="true" data-source="all" type="button">Tất cả</button>
                     <button class="seg-item" role="tab" aria-selected="false" data-source="ai" type="button">AI</button>
-                    <button class="seg-item" role="tab" aria-selected="false" data-source="chrome" type="button">Chrome</button>
                     <button class="seg-item" role="tab" aria-selected="false" data-source="mymemory" type="button">MyMemory</button>
                     <button class="seg-item" role="tab" aria-selected="false" data-source="google_dict" type="button">Google</button>
                 </div>
@@ -75,6 +75,7 @@
 
         <nav class="app-tabbar">
             <a href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
             <a href="../history/history.html" aria-current="page"><span data-icon="history"></span>Lịch sử</a>
             <a href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
         </nav>
@@ -84,7 +85,11 @@
         <!-- Hidden file input for Import (JSON / CSV) -->
         <input type="file" id="importFileInput" accept=".json,.csv,application/json,text/csv" hidden />
 
+        <script src="../../shared/vendor/motion.js"></script>
+
         <script src="../../shared/icons.js"></script>
+
+        <script src="../../shared/motion-fx.js"></script>
         <script src="../../shared/ui.js"></script>
         <script src="history.js"></script>
     </body>

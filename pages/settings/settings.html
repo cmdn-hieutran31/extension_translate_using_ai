@@ -13,6 +13,7 @@
         <nav class="app-nav" aria-label="Điều hướng chính">
             <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark" data-icon="languages"></span>Lingo</a>
             <a class="app-nav-item" href="../flashcards/flashcards.html"><span data-icon="layers" data-icon-size="15"></span>Thẻ từ</a>
+            <a class="app-nav-item" href="../notes/notes.html"><span data-icon="notebook-pen" data-icon-size="15"></span>Sổ tay</a>
             <a class="app-nav-item" href="../history/history.html"><span data-icon="history" data-icon-size="15"></span>Lịch sử</a>
             <a class="app-nav-item" href="../settings/settings.html" aria-current="page"><span data-icon="settings" data-icon-size="15"></span>Cài đặt</a>
             <span class="app-nav-spacer"></span>
@@ -28,7 +29,6 @@
                 <nav class="st-menu" id="settingsMenu" aria-label="Mục cài đặt">
                     <a href="#api" aria-current="true"><span data-icon="key-round" data-icon-size="15"></span>API &amp; Model</a>
                     <a href="#translate"><span data-icon="languages" data-icon-size="15"></span>Dịch</a>
-                    <a href="#local-ai"><span data-icon="cpu" data-icon-size="15"></span>AI trên máy</a>
                     <a href="#features"><span data-icon="toggle-right" data-icon-size="15"></span>Tính năng</a>
                     <a href="#usage"><span data-icon="chart-column" data-icon-size="15"></span>Thống kê sử dụng</a>
                     <a href="#shortcuts"><span data-icon="keyboard" data-icon-size="15"></span>Phím tắt</a>
@@ -103,51 +103,15 @@
                         <div class="st-row st-row--stack">
                             <div class="st-row-text">
                                 <div class="st-label" id="engineLabel">Engine dịch</div>
-                                <div class="st-desc">Tự động: cụm ngắn dùng Google, rồi Chrome trên máy, MyMemory, cuối cùng là Gemini. Nếu engine đã chọn lỗi sẽ tự chuyển nguồn khác.</div>
+                                <div class="st-desc">Tự động: cụm ngắn dùng Google, rồi MyMemory, cuối cùng là Gemini. Nếu engine đã chọn lỗi sẽ tự chuyển nguồn khác.</div>
                             </div>
                             <div class="seg st-seg" id="translationEngine" role="radiogroup" aria-labelledby="engineLabel">
                                 <label class="seg-item"><input type="radio" name="translationEngine" value="auto" checked />Tự động</label>
                                 <label class="seg-item"><input type="radio" name="translationEngine" value="ai" />Gemini</label>
                                 <label class="seg-item"><input type="radio" name="translationEngine" value="google" />Google</label>
                                 <label class="seg-item"><input type="radio" name="translationEngine" value="mymemory" />MyMemory</label>
-                                <label class="seg-item"><input type="radio" name="translationEngine" value="chrome" />Chrome trên máy</label>
                             </div>
                         </div>
-                    </div>
-                </section>
-
-                <!-- AI trên máy -->
-                <section class="st-section" id="local-ai">
-                    <div>
-                        <h2 class="st-h2">AI trên máy</h2>
-                        <p class="st-lead">Chạy bằng model tích hợp của Chrome: miễn phí, không giới hạn, văn bản không rời khỏi máy.</p>
-                    </div>
-                    <div class="card">
-                        <div class="st-row">
-                            <div class="st-row-text"><div class="st-label">Nhận diện ngôn ngữ</div></div>
-                            <span class="badge-status" id="localAiDetector">Đang kiểm tra…</span>
-                        </div>
-                        <div class="st-row">
-                            <div class="st-row-text">
-                                <div class="st-label">Dịch</div>
-                                <div class="st-desc">Từ tiếng Anh sang ngôn ngữ đích. Model tải một lần.</div>
-                            </div>
-                            <div class="st-row-actions">
-                                <span class="badge-status" id="localAiTranslator">Đang kiểm tra…</span>
-                                <button id="localAiDownload" class="btn btn--secondary btn--sm" type="button" hidden><span data-icon="download" data-icon-size="14"></span><span>Tải model</span></button>
-                            </div>
-                        </div>
-                        <div class="st-row">
-                            <div class="st-row-text">
-                                <div class="st-label">Ngữ pháp</div>
-                                <div class="st-desc">Gemini Nano (Prompt API), chỉ hỗ trợ en/ja/es/de/fr.</div>
-                            </div>
-                            <span class="badge-status" id="localAiGrammar">Đang kiểm tra…</span>
-                        </div>
-                    </div>
-                    <div class="st-hint">
-                        <span data-icon="cpu" data-icon-size="14"></span>
-                        <span>Yêu cầu: Chrome 138 trở lên trên máy tính; ngữ pháp cần ổ đĩa trống khoảng 22 GB, GPU trên 4 GB VRAM hoặc RAM 16 GB.</span>
                     </div>
                 </section>
 
@@ -164,8 +128,16 @@
                             <input type="checkbox" class="toggle" role="switch" id="inlineTranslationEnabled" data-label="Dịch khi bôi đen" checked />
                         </label>
                         <label class="st-row">
-                            <span class="st-row-text"><span class="st-label">Dịch khi rê chuột</span><span class="st-desc">Giữ chuột trên một câu để xem bản dịch.</span></span>
+                            <span class="st-row-text"><span class="st-label">Dịch khi rê chuột</span><span class="st-desc">Giữ phím Alt (Option trên Mac) và rê chuột lên một câu để xem bản dịch.</span></span>
                             <input type="checkbox" class="toggle" role="switch" id="hoverTranslationEnabled" data-label="Dịch khi rê chuột" checked />
+                        </label>
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Đánh dấu từ đã lưu</span><span class="st-desc">Tô sáng trên trang web những từ đã có trong thẻ từ.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="savedWordHighlightEnabled" data-label="Đánh dấu từ đã lưu" checked />
+                        </label>
+                        <label class="st-row">
+                            <span class="st-row-text"><span class="st-label">Tự tạo câu ví dụ bằng AI</span><span class="st-desc">Khi lưu thẻ, Gemini viết một câu ví dụ dễ hiểu kèm bản dịch. Cần API key, mỗi thẻ tốn một lượt gọi.</span></span>
+                            <input type="checkbox" class="toggle" role="switch" id="autoExampleEnabled" data-label="Tự tạo câu ví dụ bằng AI" checked />
                         </label>
                         <label class="st-row">
                             <span class="st-row-text"><span class="st-label">Nhắc ôn tập</span><span class="st-desc">Thông báo khi có thẻ đến hạn ôn.</span></span>
@@ -196,7 +168,7 @@
                             <span class="badge-src"><span data-icon="database" data-icon-size="12"></span>MyMemory</span>
                             <span class="app-nav-spacer"></span>
                             <span class="st-quota-num" id="myMemoryUsage">0</span>
-                            <span class="text-3">/ <span id="myMemoryLimit">10.000</span> ký tự</span>
+                            <span class="text-3">/ <span id="myMemoryLimit">5.000</span> ký tự</span>
                         </div>
                         <div class="st-progress" role="progressbar" aria-label="Hạn mức MyMemory hôm nay" aria-valuemin="0" aria-valuemax="100" id="myMemoryProgress"><div id="myMemoryProgressBar"></div></div>
                         <div class="st-meta"><span data-icon="clock" data-icon-size="12"></span><span id="resetTime">Đang tính…</span></div>
@@ -238,13 +210,17 @@
 
         <nav class="app-tabbar" aria-label="Điều hướng chính">
             <a href="../flashcards/flashcards.html"><span data-icon="layers" data-icon-size="20"></span>Thẻ từ</a>
+            <a href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
             <a href="../history/history.html"><span data-icon="history" data-icon-size="20"></span>Lịch sử</a>
             <a href="../settings/settings.html" aria-current="page"><span data-icon="settings" data-icon-size="20"></span>Cài đặt</a>
         </nav>
 
+        <script src="../../shared/vendor/motion.js"></script>
+
         <script src="../../shared/icons.js"></script>
+
+        <script src="../../shared/motion-fx.js"></script>
         <script src="../../shared/ui.js"></script>
-        <script src="../../shared/local-ai.js"></script>
         <script src="settings.js"></script>
     </body>
 </html>

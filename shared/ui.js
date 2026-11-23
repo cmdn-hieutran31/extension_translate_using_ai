@@ -21,6 +21,8 @@ function lpInitTheme(toggleBtn) {
   }
 }
 
+const lpDismiss = (el) => (typeof lpExit === 'function' ? lpExit(el) : el.remove());
+
 // Toast (bottom-right). opts: { type: 'success'|'error'|'info', desc, duration (ms), action: {label, onClick} }
 function lpToast(title, opts = {}) {
   const { type = 'success', desc = '', duration = 3000, action } = opts;
@@ -44,10 +46,10 @@ function lpToast(title, opts = {}) {
   if (action) {
     const b = el.querySelector('[data-act]');
     b.textContent = action.label;
-    b.addEventListener('click', () => { action.onClick(); el.remove(); });
+    b.addEventListener('click', () => { action.onClick(); lpDismiss(el); });
   }
-  el.querySelector('[data-close]').addEventListener('click', () => el.remove());
+  el.querySelector('[data-close]').addEventListener('click', () => lpDismiss(el));
   stack.appendChild(el);
-  if (duration > 0) setTimeout(() => el.remove(), duration);
+  if (duration > 0) setTimeout(() => lpDismiss(el), duration);
   return el;
 }

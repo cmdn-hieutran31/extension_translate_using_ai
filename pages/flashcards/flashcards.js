@@ -188,7 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const CARD_ACTIONS = `
         <div class="fc-actions">
             <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="speak" aria-label="Nghe">${icon('volume-2', { size: 14 })}</button>
-            <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="edit" aria-label="Sửa câu ví dụ">${icon('pencil', { size: 14 })}</button>
+            <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="edit" aria-label="Sửa thẻ">${icon('pencil', { size: 14 })}</button>
             <button class="btn btn--ghost btn--xs btn-icon" type="button" data-act="delete" aria-label="Xoá thẻ">${icon('trash-2', { size: 14 })}</button>
         </div>`;
 
@@ -202,13 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div class="fc-top">${CARD_ACTIONS}</div>
                     <button class="fc-word" type="button" title="Xem chi tiết"></button>
                     <div class="fc-example"></div>
-                    <div class="fc-edit" hidden>
-                        <textarea class="fc-edit-input" rows="3" aria-label="Câu ví dụ" placeholder="Nhập câu ví dụ…"></textarea>
-                        <div class="fc-edit-actions">
-                            <button class="btn btn--ghost btn--xs" type="button" data-act="cancel">Huỷ</button>
-                            <button class="btn btn--primary btn--xs" type="button" data-act="save">Lưu</button>
-                        </div>
-                    </div>
+                    <div class="fc-example-tr" hidden></div>
                     <div class="fc-hint">${icon('repeat', { size: 11 })}Bấm để lật</div>
                 </div>
                 <div class="fc-face fc-back" tabindex="0" role="group" inert>
@@ -237,12 +231,10 @@ document.addEventListener('DOMContentLoaded', () => {
         el.addEventListener('click', (e) => {
             const act = e.target.closest('[data-act]')?.dataset.act;
             if (act === 'speak') return speakWord(card.word);
-            if (act === 'edit') return startEdit(el, card);
+            if (act === 'edit') return openCardDialog(card);
             if (act === 'delete') return deleteCard(card);
-            if (act === 'save') return saveEdit(el, card);
-            if (act === 'cancel') return cancelEdit(el, card);
             if (e.target.closest('.fc-word')) return openDrawer(card, e.target.closest('.fc-word'));
-            if (e.target.closest('button, .fc-edit')) return;
+            if (e.target.closest('button')) return;
             flip(el);
         });
         el.addEventListener('keydown', (e) => {
@@ -250,10 +242,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 e.preventDefault();
                 flip(el);
             }
-        });
-        el.querySelector('.fc-edit-input').addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); saveEdit(el, card); }
-            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelEdit(el, card); }
         });
         return el;
     }
@@ -267,10 +255,12 @@ document.addEventListener('DOMContentLoaded', () => {
             ex.classList.add('is-empty');
             ex.textContent = 'Chưa có câu ví dụ';
         }
+        const tr = el.querySelector('.fc-example-tr');
+        tr.textContent = card.example ? card.exampleTranslation || '' : '';
+        tr.hidden = !tr.textContent;
     }
 
     function flip(el, force) {
-        if (el.classList.contains('is-editing')) return;
         const flipped = el.classList.toggle('is-flipped', force);
         const front = el.querySelector('.fc-front');
         const back = el.querySelector('.fc-back');
@@ -280,40 +270,112 @@ document.addEventListener('DOMContentLoaded', () => {
         if (hadFocus) (flipped ? back : front).focus();
     }
 
-    // ---------- Inline example edit (Enter saves, Esc cancels) ----------
-    function startEdit(el, card) {
-        flip(el, false);
-        el.classList.add('is-editing');
-        el.querySelector('.fc-example').hidden = true;
-        el.querySelector('.fc-edit').hidden = false;
-        el.querySelectorAll('[data-act="edit"]').forEach((b) => b.classList.add('is-active'));
-        const input = el.querySelector('.fc-edit-input');
-        input.value = card.example || '';
-        input.focus();
-        input.setSelectionRange(input.value.length, input.value.length);
+    // ---------- Add / edit dialog (word, meaning, example) ----------
+    const cardDialog = $('cardDialog');
+    const cardWord = $('cardWord');
+    const cardTranslation = $('cardTranslation');
+    const cardExample = $('cardExample');
+    const cardExampleTranslation = $('cardExampleTranslation');
+    const genExampleBtn = $('cardGenExample');
+    let editingCard = null; // null → adding a new card
+
+    function setGenLabel(text) {
+        genExampleBtn.lastElementChild.textContent = text;
     }
 
-    function cancelEdit(el, card) {
-        el.classList.remove('is-editing');
-        el.querySelector('.fc-example').hidden = false;
-        el.querySelector('.fc-edit').hidden = true;
-        el.querySelectorAll('[data-act="edit"]').forEach((b) => b.classList.remove('is-active'));
-        renderExample(el, card);
-        el.querySelector('.fc-front').focus();
+    function openCardDialog(card = null) {
+        editingCard = card;
+        $('cardDialogTitle').textContent = card ? 'Sửa thẻ' : 'Thêm thẻ mới';
+        $('cardSubmit').textContent = card ? 'Lưu' : 'Thêm';
+        cardWord.value = card?.word || '';
+        cardTranslation.value = card?.translation || '';
+        cardExample.value = card?.example || '';
+        cardExampleTranslation.value = card?.exampleTranslation || '';
+        setGenLabel(card?.exampleTranslation ? 'Tạo lại bằng AI' : 'Tạo bằng AI');
+        cardDialog.showModal();
+        (card ? cardTranslation : cardWord).focus();
     }
 
-    function saveEdit(el, card) {
-        const example = el.querySelector('.fc-edit-input').value.trim();
-        chrome.runtime.sendMessage({ action: 'updateFlashcard', id: card.id, data: { example } }, (response) => {
-            if (response && response.success) {
-                card.example = example;
-                cancelEdit(el, card);
-                lpToast('Đã lưu câu ví dụ');
+    $('addCardBtn').addEventListener('click', () => openCardDialog());
+
+    // Background just wrote an AI example for a freshly saved card (autoGenerateExample).
+    chrome.storage.onChanged.addListener((changes, area) => {
+        const u = area === 'local' && changes.flashcardExampleUpdate?.newValue;
+        const card = u && allCards.find((c) => c.id === u.id);
+        if (!card) return;
+        card.example = u.example;
+        card.exampleTranslation = u.exampleTranslation;
+        render();
+    });
+
+    // Gemini writes a short, easy sentence for the word in this meaning (+ its translation).
+    // Only fills the fields: nothing is saved until the user presses Lưu.
+    genExampleBtn.addEventListener('click', () => {
+        const word = cardWord.value.trim();
+        const translation = cardTranslation.value.trim();
+        if (!word || !translation) {
+            lpToast('Nhập từ và nghĩa trước', { type: 'info', desc: 'AI cần biết nghĩa để viết câu ví dụ đúng.' });
+            return;
+        }
+        genExampleBtn.disabled = true;
+        genExampleBtn.classList.add('loading');
+        setGenLabel('Đang tạo…');
+        // The current example (often the sentence from the web page) helps pick the right sense.
+        const context = editingCard?.example || cardExample.value.trim();
+        chrome.runtime.sendMessage({ action: 'generateExample', word, translation, context }, (response) => {
+            genExampleBtn.disabled = false;
+            genExampleBtn.classList.remove('loading');
+            if (response?.success) {
+                cardExample.value = response.data.example;
+                cardExampleTranslation.value = response.data.exampleTranslation;
+                setGenLabel('Tạo lại bằng AI');
+                return;
+            }
+            setGenLabel('Tạo bằng AI');
+            if (response?.error === 'NO_API_KEY') {
+                lpToast('Cần Gemini API key', {
+                    type: 'error',
+                    desc: 'Thêm key trong Cài đặt để tạo ví dụ bằng AI.',
+                    action: { label: 'Mở Cài đặt', onClick: () => chrome.tabs.create({ url: 'pages/settings/settings.html' }) },
+                });
             } else {
-                lpToast('Không lưu được câu ví dụ', { type: 'error', desc: response?.error || '' });
+                lpToast('Không tạo được câu ví dụ', { type: 'error', desc: response?.error || '' });
             }
         });
-    }
+    });
+    $('cardCancel').addEventListener('click', () => cardDialog.close());
+    $('cardForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const data = {
+            word: cardWord.value.trim(),
+            translation: cardTranslation.value.trim(),
+            example: cardExample.value.trim(),
+            exampleTranslation: cardExampleTranslation.value.trim(),
+        };
+        if (!data.example) data.exampleTranslation = '';
+        if (!data.word || !data.translation) return;
+        const card = editingCard;
+        const msg = card
+            ? { action: 'updateFlashcard', id: card.id, data }
+            : { action: 'saveFlashcard', data: { ...data, context: 'manual', dictionary: [] } };
+        chrome.runtime.sendMessage(msg, (response) => {
+            if (!response || !response.success) {
+                lpToast('Không lưu được thẻ', { type: 'error', desc: response?.error || '' });
+                return;
+            }
+            cardDialog.close();
+            if (card) {
+                Object.assign(card, data);
+                lpToast('Đã lưu thẻ');
+            } else if (response.duplicate) {
+                lpToast('Từ này đã có trong thẻ từ', { desc: data.word });
+            } else {
+                allCards.unshift(response.data);
+                lpToast('Đã thêm thẻ', { desc: data.word });
+            }
+            render();
+        });
+    });
 
     // ---------- Delete with undo (no native confirm) ----------
     function commitDelete(id, card, index) {
@@ -360,16 +422,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // ---------- TTS ----------
     function speakWord(text) {
-        if (!window.speechSynthesis) return;
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
         // Same script detection as study.js's detectSpeechLang.
-        utterance.lang = /[가-힣]/.test(text) ? 'ko-KR'
+        const lang = /[가-힣]/.test(text) ? 'ko-KR'
             : /[぀-ヿ]/.test(text) ? 'ja-JP'
             : /[一-鿿]/.test(text) ? 'zh-CN'
             : /[ăđơưĩũẠ-ỹ]/i.test(text) ? 'vi-VN'
             : 'en-US';
-        window.speechSynthesis.speak(utterance);
+        TTS.speak(text, { lang });
     }
 
     // ---------- Detail drawer ----------
@@ -438,8 +497,11 @@ document.addEventListener('DOMContentLoaded', () => {
         // Example
         const ex = node('div', card.example ? 'fc-d-example' : 'fc-d-example is-empty');
         if (card.example) setHighlighted(ex, card.example, card.word);
-        else ex.textContent = 'Chưa có câu ví dụ — bấm biểu tượng bút để thêm.';
-        body.append(section('Ví dụ', ex));
+        else ex.textContent = 'Chưa có câu ví dụ — bấm biểu tượng bút để thêm hoặc tạo bằng AI.';
+        const exWrap = node('div');
+        exWrap.append(ex);
+        if (card.example && card.exampleTranslation) exWrap.append(node('div', 'fc-d-example-tr', card.exampleTranslation));
+        body.append(section('Ví dụ', exWrap));
 
         // Related words from the dictionary
         if (related.size) {
@@ -501,11 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const card = drawerCard;
         if (!card) return;
         closeDrawer();
-        const el = grid.querySelector(`.fc-card[data-id="${CSS.escape(card.id)}"]`);
-        if (el) {
-            el.scrollIntoView({ block: 'nearest' });
-            startEdit(el, card);
-        }
+        openCardDialog(card);
     });
     // Keep Tab focus inside the drawer.
     drawer.addEventListener('keydown', (e) => {

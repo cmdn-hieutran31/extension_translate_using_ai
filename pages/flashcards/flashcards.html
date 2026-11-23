@@ -13,6 +13,7 @@
         <nav class="app-nav">
             <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark"><span data-icon="languages"></span></span>Lingo</a>
             <a class="app-nav-item" href="../flashcards/flashcards.html" aria-current="page"><span data-icon="layers"></span>Thẻ từ<span class="badge-count" data-due-badge hidden></span></a>
+            <a class="app-nav-item" href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
             <a class="app-nav-item" href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
             <a class="app-nav-item" href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
             <span class="app-nav-spacer"></span>
@@ -47,6 +48,7 @@
                         <button class="fc-menu-item" role="menuitem" type="button" data-act="export"><span data-icon="download"></span>Xuất JSON</button>
                     </div>
                 </div>
+                <button class="btn btn--secondary" id="addCardBtn" type="button"><span data-icon="plus"></span>Thêm thẻ</button>
                 <button class="btn btn--primary fc-study" id="studyBtn" type="button"><span data-icon="graduation-cap"></span><span id="studyLabel">Học ngay</span></button>
             </div>
 
@@ -97,7 +99,7 @@
             <div class="fc-drawer-head">
                 <span class="fc-drawer-title">Chi tiết từ</span>
                 <span class="fc-spacer"></span>
-                <button class="btn btn--ghost btn--sm btn-icon" id="drawerEdit" type="button" aria-label="Sửa câu ví dụ"><span data-icon="pencil"></span></button>
+                <button class="btn btn--ghost btn--sm btn-icon" id="drawerEdit" type="button" aria-label="Sửa thẻ"><span data-icon="pencil"></span></button>
                 <button class="btn btn--ghost btn--sm btn-icon" id="drawerDelete" type="button" aria-label="Xoá thẻ"><span data-icon="trash-2"></span></button>
                 <button class="btn btn--ghost btn--sm btn-icon" id="drawerClose" type="button" aria-label="Đóng (Esc)"><span data-icon="x"></span></button>
             </div>
@@ -106,14 +108,41 @@
 
         <nav class="app-tabbar">
             <a href="../flashcards/flashcards.html" aria-current="page"><span class="fc-tab-icon"><span data-icon="layers"></span><span class="badge-count" data-due-badge hidden></span></span>Thẻ từ</a>
+            <a href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
             <a href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
             <a href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
         </nav>
 
         <input type="file" id="importFileInput" accept=".json,application/json" hidden />
 
+        <!-- Add / edit card (native modal: Esc closes, focus is trapped) -->
+        <dialog class="fc-dialog" id="cardDialog" aria-labelledby="cardDialogTitle">
+            <form method="dialog" id="cardForm">
+                <h2 class="fc-dialog-title" id="cardDialogTitle">Sửa thẻ</h2>
+                <label class="fc-dialog-field"><span>Từ</span><input class="input" id="cardWord" required maxlength="100" autocomplete="off" /></label>
+                <label class="fc-dialog-field"><span>Nghĩa</span><input class="input" id="cardTranslation" required maxlength="500" autocomplete="off" /></label>
+                <div class="fc-dialog-field">
+                    <div class="fc-dialog-field-head">
+                        <label for="cardExample">Câu ví dụ <em>(không bắt buộc)</em></label>
+                        <button class="btn btn--ghost btn--xs" type="button" id="cardGenExample"><span data-icon="sparkles" data-icon-size="13"></span><span>Tạo bằng AI</span></button>
+                    </div>
+                    <textarea class="textarea" id="cardExample" rows="3" maxlength="1000"></textarea>
+                </div>
+                <label class="fc-dialog-field"><span>Dịch câu ví dụ <em>(không bắt buộc)</em></span><input class="input" id="cardExampleTranslation" maxlength="1000" autocomplete="off" /></label>
+                <div class="fc-dialog-actions">
+                    <button class="btn btn--ghost" type="button" id="cardCancel">Huỷ</button>
+                    <button class="btn btn--primary" type="submit" id="cardSubmit">Lưu</button>
+                </div>
+            </form>
+        </dialog>
+
+        <script src="../../shared/vendor/motion.js"></script>
+
         <script src="../../shared/icons.js"></script>
+
+        <script src="../../shared/motion-fx.js"></script>
         <script src="../../shared/ui.js"></script>
+        <script src="../../shared/tts.js"></script>
         <script src="flashcards.js"></script>
     </body>
 </html>

@@ -2,8 +2,6 @@
 // All injected UI lives in one shadow root (#ai-translator-root) styled by shared/tokens.css +
 // shared/components.css plus the small content-specific sheet below.
 
-console.log('[AI Translator] Content script loaded');
-
 // State
 let lastSelectedText = '';
 let lastSelectionRange = null;
@@ -73,7 +71,6 @@ const SOURCES = {
     ai: { icon: 'sparkles', label: 'Gemini AI', ai: true },
     google_dict: { icon: 'globe', label: 'Google' },
     google: { icon: 'globe', label: 'Google' },
-    chrome: { icon: 'cpu', label: 'Chrome trên máy' },
     mymemory: { icon: 'database', label: 'MyMemory' },
     languagetool: { icon: 'spell-check', label: 'LanguageTool' },
 };
@@ -89,6 +86,16 @@ const LANG_NAMES = {
     it: 'Tiếng Ý', pt: 'Tiếng Bồ Đào Nha', ru: 'Tiếng Nga', ja: 'Tiếng Nhật', ko: 'Tiếng Hàn',
     zh: 'Tiếng Trung', ar: 'Tiếng Ả Rập', hi: 'Tiếng Hindi', th: 'Tiếng Thái', id: 'Tiếng Indonesia',
 };
+
+// Normalize an engine's detectedLanguage ("en", "en-US" or Gemini's "English") to a LANG_NAMES code.
+const EN_LANG_NAMES = new Intl.DisplayNames(['en'], { type: 'language' });
+function toLangCode(value) {
+    const v = String(value || '').trim();
+    if (!v) return '';
+    const code = v.split('-')[0].toLowerCase();
+    if (LANG_NAMES[code]) return code;
+    return Object.keys(LANG_NAMES).find((k) => EN_LANG_NAMES.of(k).toLowerCase() === v.toLowerCase()) || '';
+}
 
 function detectLang(text) {
     return new Promise((resolve) => {
@@ -158,15 +165,13 @@ const CONTENT_CSS = `
 [hidden] { display: none !important; }
 .lp-layer {
   position: absolute; top: 0; left: 0; width: 0; height: 0;
-  font: var(--fw-regular) var(--fs-13) / var(--lh-normal) var(--font); color: var(--text);
+  font: var(--fw-regular) var(--fs-13) / var(--lh-normal) var(--font); letter-spacing: var(--tracking); color: var(--text);
   text-align: left; -webkit-font-smoothing: antialiased;
 }
 .spacer { flex: 1; }
 .btn-muted { color: var(--text-3); }
 .lp-layer .btn--xs { gap: 4px; }
 .btn.is-playing { color: var(--accent-text); background: var(--accent-subtle); }
-@keyframes lp-pop { from { opacity: 0; transform: translateY(4px); } }
-@keyframes lp-fade { from { opacity: 0; } }
 
 .lp-overlay {
   background: var(--surface-raised); color: var(--text);
@@ -182,14 +187,13 @@ const CONTENT_CSS = `
   background: var(--accent); color: #fff; cursor: pointer;
   box-shadow: 0 0 0 1.5px #fff, 0 2px 8px rgba(0, 0, 0, .28);
   transition: background var(--dur-fast) var(--ease);
-  animation: lp-fade var(--dur-fast) var(--ease);
 }
 .ai-translator-icon:hover { background: var(--accent-hover); }
 .ai-translator-icon:focus-visible { box-shadow: 0 0 0 1.5px #fff, var(--focus-ring); }
 .ai-translator-icon svg { width: 14px; height: 14px; }
 
 /* Quick popup 340px */
-.qp { position: absolute; width: 340px; max-width: calc(100vw - 16px); animation: lp-pop var(--dur) var(--ease); }
+.qp { position: absolute; width: 340px; max-width: calc(100vw - 16px); }
 .qp-head { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); }
 .qp-lang { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); font-weight: var(--fw-medium); line-height: 1; color: var(--text-2); }
 #ai-translator-popup-source { display: contents; }
@@ -221,14 +225,14 @@ const CONTENT_CSS = `
   position: absolute; width: max-content; max-width: min(420px, calc(100vw - 16px));
   padding: 6px 10px; border-radius: var(--r-sm); background: var(--tooltip-bg); color: var(--tooltip-text);
   font-size: var(--fs-13); line-height: 1.4; box-shadow: var(--shadow-md);
-  pointer-events: none; overflow-wrap: anywhere; animation: lp-fade var(--dur-fast) var(--ease);
+  pointer-events: none; overflow-wrap: anywhere;
 }
 .tt-src { margin-left: 8px; font-size: var(--fs-11); color: var(--tooltip-text-2); white-space: nowrap; }
 .tt-loading { color: var(--tooltip-text-2); }
 .tt-arrow { position: absolute; left: var(--arrow-x, 18px); bottom: -4px; width: 8px; height: 8px; background: var(--tooltip-bg); transform: rotate(45deg); }
 .ai-hover-tooltip.is-below .tt-arrow { bottom: auto; top: -4px; }
 
-/* Grammar dot: 10px, grows into a label on hover (anchored on its right edge) */
+/* Grammar badge: red pill showing the error count, grows into a label on hover (anchored on its right edge) */
 .ai-grammar-indicator {
   position: absolute; display: inline-flex; align-items: center; gap: 5px;
   height: 22px; padding: 0 6px; border: 1px solid transparent; border-radius: var(--r-sm);
@@ -236,16 +240,20 @@ const CONTENT_CSS = `
   font-size: var(--fs-11); font-weight: var(--fw-medium); line-height: 1;
   transform: translate(-100%, -50%);
 }
-.gdot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, .3); }
+.gdot {
+  flex: none; display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 600; line-height: 1;
+  box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(0, 0, 0, .3);
+}
 .gdot-label { display: none; }
 .ai-grammar-indicator:hover, .ai-grammar-indicator:focus-visible {
   padding: 0 7px 0 6px; border-color: var(--border); background: var(--surface-raised); box-shadow: var(--shadow-md);
 }
-.ai-grammar-indicator:hover .gdot, .ai-grammar-indicator:focus-visible .gdot { width: 8px; height: 8px; box-shadow: none; }
+.ai-grammar-indicator:hover .gdot, .ai-grammar-indicator:focus-visible .gdot { box-shadow: none; }
 .ai-grammar-indicator:hover .gdot-label, .ai-grammar-indicator:focus-visible .gdot-label { display: inline; }
 
 /* Grammar dialog 380px */
-.gd { position: fixed; display: flex; flex-direction: column; width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); animation: lp-pop var(--dur) var(--ease); }
+.gd { position: fixed; display: flex; flex-direction: column; width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); }
 .gd-head { display: flex; align-items: center; gap: 8px; flex: none; height: 40px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); }
 .gd-head > svg { width: 15px; height: 15px; color: var(--text-2); }
 .gd-title { font-weight: var(--fw-semibold); }
@@ -261,6 +269,13 @@ const CONTENT_CSS = `
 .toast-action { color: var(--text); }
 `;
 
+// Same subsets/ranges as the @font-face rules in shared/tokens.css.
+const LP_FONT_FILES = [
+    ['unbounded-vietnamese-wght-normal.woff2', 'U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB'],
+    ['unbounded-latin-ext-wght-normal.woff2', 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF'],
+    ['unbounded-latin-wght-normal.woff2', 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD'],
+];
+
 function getUILayer() {
     if (!uiRoot) {
         if (!document.body) return null;
@@ -270,6 +285,12 @@ function getUILayer() {
             'all: initial !important; position: absolute !important; top: 0 !important; left: 0 !important;' +
             ' width: 0 !important; height: 0 !important; overflow: visible !important; z-index: 2147483647 !important;';
         uiRoot = uiHost.attachShadow({ mode: 'open' });
+        // @font-face is ignored inside shadow roots → register Unbounded on the page's FontFaceSet (no DOM change).
+        for (const [file, range] of LP_FONT_FILES) {
+            const face = new FontFace('Unbounded', `url(${chrome.runtime.getURL('assets/fonts/' + file)})`,
+                { weight: '200 900', display: 'swap', unicodeRange: range });
+            document.fonts.add(face);
+        }
         // Shared design system (web_accessible_resources). Loaded at init; UI only appears on interaction.
         for (const file of ['shared/tokens.css', 'shared/components.css']) {
             const link = document.createElement('link');
@@ -285,6 +306,7 @@ function getUILayer() {
         uiLayer.className = 'lp-layer';
         uiRoot.appendChild(uiLayer);
         applyTheme();
+        lpMotionAttach(uiRoot);
     }
     // Re-attach if the page's framework wiped it from <body>
     if (!uiHost.isConnected && document.body) document.body.appendChild(uiHost);
@@ -518,7 +540,7 @@ function resetPopupButtons() {
     saveBtn.innerHTML = `${icon('bookmark-plus', { size: 14 })}<span>Lưu thẻ</span>`;
     $ui('ai-translator-popup-copy').innerHTML = icon('copy', { size: 14 });
     $ui('ai-translator-popup-speak').classList.remove('is-playing');
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    TTS.stop();
 }
 
 async function runPopupTranslation(forceAI) {
@@ -556,15 +578,26 @@ async function runPopupTranslation(forceAI) {
         } catch (e) {
             // keep the selected text
         }
+        const setLangLabel = (code) => {
+            langEl.textContent = `${LANG_NAMES[code] || 'Tự nhận diện'} → ${LANG_NAMES[targetLang] || targetLang}`;
+        };
+        // Local guess is only a quick preview: the block can be in another language than the selection
+        // (an English term inside a Vietnamese paragraph). The engine's own detection replaces it.
+        let guess = '';
+        let engineLang = '';
         detectLang(sample).then((code) => {
-            if (id === popupRequestId) {
-                langEl.textContent = `${LANG_NAMES[code] || 'Tự nhận diện'} → ${LANG_NAMES[targetLang] || targetLang}`;
-            }
+            guess = code;
+            if (id === popupRequestId && !engineLang) setLangLabel(code);
         });
 
         // forceAI=false keeps the cascade; context is used when it falls back to AI
         const response = await translateText(text, targetLang, apiKey, forceAI, lastSelectedContext);
         if (id !== popupRequestId) return;
+        engineLang = toLangCode(response?.detectedLanguage);
+        const translated = String(response?.data?.translation ?? response?.data ?? '').trim();
+        if (engineLang) setLangLabel(engineLang);
+        // No engine detection and the guess says "same as target" while the text clearly changed → don't claim it.
+        else if (guess === targetLang && translated && translated.toLowerCase() !== text.trim().toLowerCase()) setLangLabel('');
         renderPopupResult(response, forceAI, text);
     } catch (error) {
         if (id !== popupRequestId) return;
@@ -574,7 +607,7 @@ async function runPopupTranslation(forceAI) {
         ${icon('circle-alert', { size: 16 })}
         <div>
           <div class="qp-error-title">${forceAI ? 'Dịch AI thất bại' : 'Không dịch được'}</div>
-          <div class="qp-error-desc">${escapeHtml(error.message)}</div>
+          <div class="qp-error-desc">${escapeHtml(errorText(error))}</div>
           <div class="qp-error-actions">
             <button type="button" class="btn btn--secondary btn--xs" data-act="retry">${icon('rotate-cw', { size: 14 })}<span>Thử lại</span></button>
             ${forceAI ? '' : `<button type="button" class="btn btn--ghost btn--xs" data-act="ai">${icon('sparkles', { size: 14 })}<span>Dùng AI</span></button>`}
@@ -616,7 +649,7 @@ function renderPopupResult(response, forceAI, text) {
     setPopupBusy(false, source);
     positionPopup();
 
-    // Usage tracking: MyMemory by chars, Gemini by requests; Google/on-device are free.
+    // Usage tracking: MyMemory by chars, Gemini by requests; Google is free.
     if (source === 'mymemory') trackMyMemoryUsage(text.length);
     else if (source === 'ai') trackUsage('aiTranslateCount', 'aiTranslateLastDate');
 }
@@ -625,7 +658,7 @@ function hideTranslatePopup() {
     if (!translatePopup) return;
     popupRequestId++; // ignore any in-flight response
     translatePopup.hidden = true;
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    TTS.stop();
     $ui('ai-translator-popup-speak')?.classList.remove('is-playing');
 }
 
@@ -645,7 +678,7 @@ async function copyTranslation() {
 }
 
 function openFlashcards() {
-    window.open(chrome.runtime.getURL('pages/flashcards/flashcards.html'), '_blank');
+    chrome.runtime.sendMessage({ action: 'openFlashcards' });
 }
 
 function saveFlashcard() {
@@ -680,7 +713,7 @@ function saveFlashcard() {
             }, 2000);
             showToast({
                 type: 'success',
-                title: 'Đã lưu vào thẻ từ',
+                title: response.duplicate ? 'Từ này đã có trong thẻ từ' : 'Đã lưu vào thẻ từ',
                 desc: word,
                 action: { label: 'Xem', onClick: openFlashcards },
             });
@@ -689,7 +722,7 @@ function saveFlashcard() {
             showToast({
                 type: 'error',
                 title: 'Không lưu được',
-                desc: err?.message || response?.error || 'Thử lại sau.',
+                desc: err ? errorText(err) : response?.error || 'Thử lại sau.',
             });
         }
     });
@@ -698,13 +731,13 @@ function saveFlashcard() {
 function speakPopupText() {
     const speakBtn = $ui('ai-translator-popup-speak');
 
-    if (speakBtn.classList.contains('is-playing')) {
-        window.speechSynthesis.cancel();
+    // Stop only if something is really playing; a stale class must not swallow the click.
+    if (speakBtn.classList.contains('is-playing') && TTS.isSpeaking()) {
+        TTS.stop();
         speakBtn.classList.remove('is-playing');
         return;
     }
-
-    window.speechSynthesis.cancel();
+    speakBtn.classList.remove('is-playing');
 
     // The user wants to hear the *original* text
     let textToSpeak = lastSelectedText;
@@ -743,16 +776,16 @@ function speakPopupText() {
                 else if (targetLang === 'en') lang = 'vi-VN';
             }
 
-            const utterance = new SpeechSynthesisUtterance(cleanText);
-            utterance.lang = lang;
-            utterance.onstart = () => speakBtn.classList.add('is-playing');
-            utterance.onend = () => speakBtn.classList.remove('is-playing');
-            utterance.onerror = () => {
-                speakBtn.classList.remove('is-playing');
-                showToast({ type: 'error', title: 'Không đọc được', desc: 'Trình duyệt không đọc được văn bản này.' });
-            };
-
-            window.speechSynthesis.speak(utterance);
+            TTS.speak(cleanText, {
+                lang,
+                onstart: () => speakBtn.classList.add('is-playing'),
+                onend: (err) => {
+                    speakBtn.classList.remove('is-playing');
+                    if (err && !TTS.isInterruption(err)) {
+                        showToast({ type: 'error', title: 'Không đọc được', desc: 'Trình duyệt không đọc được văn bản này.' });
+                    }
+                },
+            });
         });
     });
 }
@@ -798,6 +831,14 @@ function showToast({ type = 'success', title, desc = '', action = null, duration
 }
 
 // ========== TRANSLATION API ==========
+
+// After the extension is reloaded/updated, this orphaned content script throws
+// "Extension context invalidated" on every chrome.* call — show something the user can act on.
+function errorText(err) {
+    const msg = err?.message || String(err || '');
+    if (!chrome.runtime?.id || /context invalidated/i.test(msg)) return 'Tiện ích vừa cập nhật — hãy tải lại trang.';
+    return msg || 'Thử lại sau.';
+}
 
 async function translateText(text, targetLang, apiKey, forceAI = false, context = '') {
     // Note: We don't block on missing apiKey here anymore because MyMemory might work without it.
@@ -958,7 +999,8 @@ document.addEventListener('keydown', (e) => {
 // Listen for messages from extension
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'getSelectedText') {
-        sendResponse({ text: lastSelectedText });
+        // Live selection only: a stale lastSelectedText would overwrite what the user typed in the side panel.
+        sendResponse({ text: window.getSelection().toString().trim() });
     } else if (request.action === 'translateFromContextMenu') {
         lastSelectedText = request.text || window.getSelection().toString().trim();
         const selection = window.getSelection();
@@ -986,18 +1028,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
 
         if (text) {
-            lastSelectedText = text;
-            // Try to update range if it's a fresh selection
-            if (window.getSelection().rangeCount > 0) {
+            const selection = window.getSelection();
+            // Fresh selection → refresh range and context sentence (else keep the previous ones).
+            if (selection.toString().trim() && selection.rangeCount > 0) {
                 try {
-                    lastSelectionRange = window
-                        .getSelection()
-                        .getRangeAt(0)
-                        .cloneRange();
+                    lastSelectionRange = selection.getRangeAt(0).cloneRange();
+                    lastSelectedContext = extractContextSentence(selection, text);
                 } catch (err) {
-                    // Ignore
+                    lastSelectedContext = '';
                 }
             }
+            lastSelectedText = text;
             showTranslatePopup();
         } else {
             showToast({ type: 'error', title: 'Chưa chọn văn bản', desc: 'Hãy bôi đen đoạn văn cần dịch.' });
@@ -1051,11 +1092,11 @@ async function handleGrammarCheck(text) {
     } catch (error) {
         console.error('[AI Translator] Grammar check error:', error);
         pending?.remove();
-        showToast({ type: 'error', title: 'Kiểm tra ngữ pháp thất bại', desc: error.message });
+        showToast({ type: 'error', title: 'Kiểm tra ngữ pháp thất bại', desc: errorText(error) });
     }
 }
 
-async function checkGrammar(text, forceAI = false) {
+async function checkGrammar(text, forceAI = false, background = false) {
     // LanguageTool works without a key; the background handles a missing key if it falls back to AI.
     return new Promise((resolve, reject) => {
         chrome.runtime.sendMessage(
@@ -1063,6 +1104,7 @@ async function checkGrammar(text, forceAI = false) {
                 action: 'callGrammarCheckAPI',
                 text: text,
                 forceAI: forceAI,
+                background: background,
             },
             async (response) => {
                 if (chrome.runtime.lastError) {
@@ -1117,6 +1159,9 @@ function showGrammarDiff(original, corrected, source = 'languagetool', anchor = 
 
     const { html, count } = renderDiff(original, corrected);
     const isAI = source === 'ai';
+    // Plain inputs/textareas get "Áp dụng"; contenteditable keeps copy-only (replacing would drop rich formatting).
+    const target = anchor?.target;
+    const canApply = !!target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT');
 
     const dialog = document.createElement('div');
     dialog.id = 'ai-grammar-diff';
@@ -1135,7 +1180,8 @@ function showGrammarDiff(original, corrected, source = 'languagetool', anchor = 
     </div>
     <div class="gd-body diff">${html}</div>
     <div class="gd-bar">
-      <button type="button" id="ai-copy-corrected" class="btn btn--primary btn--sm">${icon('copy', { size: 14 })}<span>Sao chép bản sửa</span></button>
+      ${canApply ? `<button type="button" id="ai-apply-corrected" class="btn btn--primary btn--sm">${icon('check', { size: 14 })}<span>Áp dụng</span></button>` : ''}
+      <button type="button" id="ai-copy-corrected" class="btn ${canApply ? 'btn--secondary' : 'btn--primary'} btn--sm">${icon('copy', { size: 14 })}<span>Sao chép bản sửa</span></button>
       ${isAI ? '' : `<button type="button" id="ai-deep-check" class="btn btn--secondary btn--sm">${icon('sparkles', { size: 14 })}<span>Kiểm tra sâu (AI)</span></button>`}
       <div class="spacer"></div>
       <button type="button" id="ai-grammar-dismiss" class="btn btn--ghost btn--sm">Bỏ qua</button>
@@ -1162,6 +1208,17 @@ function showGrammarDiff(original, corrected, source = 'languagetool', anchor = 
 
     $ui('ai-grammar-close-btn').addEventListener('click', () => dialog.remove());
     $ui('ai-grammar-dismiss').addEventListener('click', () => dialog.remove());
+
+    if (canApply) {
+        $ui('ai-apply-corrected').addEventListener('click', () => {
+            if (applyCorrection(target, original, corrected)) {
+                dialog.remove();
+                showToast({ type: 'success', title: 'Đã áp dụng bản sửa' });
+            } else {
+                showToast({ type: 'error', title: 'Không áp dụng được', desc: 'Nội dung ô đã thay đổi — hãy kiểm tra lại.' });
+            }
+        });
+    }
 
     $ui('ai-copy-corrected').addEventListener('click', async () => {
         const btn = $ui('ai-copy-corrected');
@@ -1193,10 +1250,24 @@ function showGrammarDiff(original, corrected, source = 'languagetool', anchor = 
             } catch (error) {
                 btn.classList.remove('loading');
                 btn.innerHTML = `${icon('sparkles', { size: 14 })}<span>Kiểm tra sâu (AI)</span>`;
-                showToast({ type: 'error', title: 'Kiểm tra sâu thất bại', desc: error.message });
+                showToast({ type: 'error', title: 'Kiểm tra sâu thất bại', desc: errorText(error) });
             }
         });
     }
+}
+
+// Replace the checked text inside an input/textarea. insertText keeps the page's undo stack and fires
+// a real input event (React/Vue see it); plain value assignment is the fallback.
+function applyCorrection(el, original, corrected) {
+    if (!el.isConnected || el.value.trim() !== original) return false; // user edited since the check
+    const next = el.value.replace(original, corrected);
+    el.focus();
+    el.select();
+    if (!document.execCommand('insertText', false, next)) {
+        el.value = next;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    return true;
 }
 
 // Simple word diff algorithm
@@ -1293,7 +1364,10 @@ function setupGrammarCheck(element) {
         // Reduced debounce to 1.5s as requested
         const timeout = setTimeout(async () => {
             try {
-                const result = await checkGrammar(text);
+                const result = await checkGrammar(text, false, true);
+                // Drop stale results: the user kept typing or left the field while the check ran.
+                const current = element.value?.trim() || element.textContent?.trim() || '';
+                if (current !== text || !element.matches(':focus')) return;
                 if (result.data !== text) {
                     showGrammarIndicator(element, text, result.data, result.source);
                 }
@@ -1306,7 +1380,7 @@ function setupGrammarCheck(element) {
     });
 }
 
-// Grammar dot: 10px at the field's bottom-right (inset 8px); hover expands to "N lỗi ngữ pháp".
+// Grammar badge at the field's bottom-right (inset 8px) showing the error count; hover expands to "N lỗi ngữ pháp".
 function showGrammarIndicator(element, original, corrected, source) {
     removeGrammarIndicator(element); // Ensure clean slate
 
@@ -1318,7 +1392,7 @@ function showGrammarIndicator(element, original, corrected, source) {
     indicator.className = 'ai-grammar-indicator';
     indicator.title = label;
     indicator.setAttribute('aria-label', label);
-    indicator.innerHTML = `<span class="gdot"></span><span class="gdot-label">${escapeHtml(label)}</span>`;
+    indicator.innerHTML = `<span class="gdot" aria-hidden="true">${count || '!'}</span><span class="gdot-label">${escapeHtml(label)}</span>`;
 
     // Document coordinates so it scrolls with the field. The button is anchored by its right
     // edge / vertical center (translate(-100%,-50%)): +7 = its right padding + border.
@@ -1331,7 +1405,7 @@ function showGrammarIndicator(element, original, corrected, source) {
     indicator.addEventListener('click', (e) => {
         e.stopPropagation();
         e.preventDefault();
-        showGrammarDiff(original, corrected, source, { rect: element.getBoundingClientRect(), alignRight: true });
+        showGrammarDiff(original, corrected, source, { rect: element.getBoundingClientRect(), alignRight: true, target: element });
         indicator.remove();
     });
     element.addEventListener('blur', () => removeGrammarIndicator(element), { once: true });
@@ -1526,7 +1600,7 @@ async function translateHoveredSentence(hit) {
         const targetLang = savedTargetLang || 'vi';
 
         chrome.runtime.sendMessage(
-            { action: 'callTranslateAPI', text: sentence, targetLang, skipHistory: true },
+            { action: 'callTranslateAPI', text: sentence, targetLang, skipHistory: true, background: true },
             (response) => {
                 if (chrome.runtime.lastError) return;
                 if (!response?.success) hoverCache.set(sentence, { failed: true, timestamp: Date.now() });
@@ -1559,9 +1633,37 @@ document.addEventListener('click', (e) => {
 window.addEventListener('blur', hideHoverTooltip);
 document.addEventListener('mouseleave', hideHoverTooltip);
 
-// Main hover listener — no Alt required, fires on plain hover
+function scheduleHoverTranslate(x, y) {
+    clearTimeout(hoverDebounceTimer);
+    hoverDebounceTimer = setTimeout(() => {
+        const result = getSentenceAtPoint(x, y);
+        if (!result) {
+            hideHoverTooltip();
+            return;
+        }
+        if (result.sentence === lastHoveredWord) return; // same sentence, tooltip already showing
+        lastHoveredWord = result.sentence;
+        currentHoveredElement = result.element;
+        translateHoveredSentence(result);
+    }, HOVER_DELAY);
+}
+
+// Hover translation needs Alt (Option on Mac) held: plain mouse movement never sends page text out.
+let lastPointer = null;
+document.addEventListener('keydown', (e) => {
+    // Pressing Alt while the pointer already rests on text translates without moving the mouse.
+    if (e.key === 'Alt' && !e.repeat && hoverTranslationEnabled && lastPointer) {
+        scheduleHoverTranslate(lastPointer.x, lastPointer.y);
+    }
+}, true);
+document.addEventListener('keyup', (e) => {
+    if (e.key === 'Alt') clearTimeout(hoverDebounceTimer);
+}, true);
+window.addEventListener('blur', () => clearTimeout(hoverDebounceTimer)); // Alt+Tab: keyup never arrives
+
 document.addEventListener('mousemove', (e) => {
     if (!hoverTranslationEnabled) return;
+    lastPointer = { x: e.clientX, y: e.clientY };
     // Pointer is over our own UI (popup, ...): leave hover state alone
     if (pathHas(e, uiHost)) return;
     // Dragging a selection: don't translate the sentence under the cursor
@@ -1576,18 +1678,11 @@ document.addEventListener('mousemove', (e) => {
         return;
     }
 
-    clearTimeout(hoverDebounceTimer);
-    hoverDebounceTimer = setTimeout(() => {
-        const result = getSentenceAtPoint(e.clientX, e.clientY);
-        if (!result) {
-            hideHoverTooltip();
-            return;
-        }
-        if (result.sentence === lastHoveredWord) return; // same sentence, tooltip already showing
-        lastHoveredWord = result.sentence;
-        currentHoveredElement = result.element;
-        translateHoveredSentence(result);
-    }, HOVER_DELAY);
+    if (!e.altKey) {
+        clearTimeout(hoverDebounceTimer);
+        return;
+    }
+    scheduleHoverTranslate(e.clientX, e.clientY);
 });
 
 // ========== INITIALIZATION ==========

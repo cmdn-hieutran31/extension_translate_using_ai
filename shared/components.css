@@ -9,6 +9,7 @@
   background: var(--bg);
   color: var(--text);
   font: var(--fw-regular) var(--fs-13) / var(--lh-normal) var(--font);
+  letter-spacing: var(--tracking);
   -webkit-font-smoothing: antialiased;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -115,7 +116,7 @@ svg { flex: none; display: block; }
 .seg-item {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 26px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--r-sm);
-  background: transparent; color: var(--text-2); font-size: var(--fs-12); cursor: pointer;
+  background: transparent; color: var(--text-2); font-size: var(--fs-12); white-space: nowrap; cursor: pointer;
 }
 .seg-item svg { width: 14px; height: 14px; }
 .seg-item:hover { color: var(--text); }
@@ -180,7 +181,6 @@ svg { flex: none; display: block; }
   display: flex; align-items: flex-start; gap: 10px; width: 320px; padding: 10px 8px 10px 12px;
   border: 1px solid var(--border); border-radius: var(--r-lg);
   background: var(--surface-raised); box-shadow: var(--shadow-lg), var(--ring-overlay);
-  animation: lp-toast-in var(--dur) var(--ease);
 }
 .toast > svg { width: 16px; height: 16px; margin-top: 1px; }
 .toast--success > svg { color: var(--success); }
@@ -188,7 +188,6 @@ svg { flex: none; display: block; }
 .toast-body { flex: 1; min-width: 0; }
 .toast-title { font-weight: var(--fw-medium); }
 .toast-desc { font-size: var(--fs-12); color: var(--text-3); }
-@keyframes lp-toast-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* ---------- Empty state ---------- */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 40px 16px; }

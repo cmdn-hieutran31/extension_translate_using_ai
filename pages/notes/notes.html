@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="vi">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Lingo — Sổ tay</title>
+        <link rel="stylesheet" href="../../shared/tokens.css" />
+        <link rel="stylesheet" href="../../shared/components.css" />
+        <link rel="stylesheet" href="notes.css" />
+    </head>
+
+    <body class="lp-base">
+        <nav class="app-nav">
+            <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark"><span data-icon="languages"></span></span>Lingo</a>
+            <a class="app-nav-item" href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a class="app-nav-item" href="../notes/notes.html" aria-current="page"><span data-icon="notebook-pen"></span>Sổ tay</a>
+            <a class="app-nav-item" href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
+            <a class="app-nav-item" href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+            <span class="app-nav-spacer"></span>
+            <button class="btn btn--ghost btn-icon" id="themeToggleBtn" type="button" aria-label="Đổi giao diện sáng/tối"><span data-icon="sun-moon"></span></button>
+        </nav>
+
+        <main class="page nt-page">
+            <aside class="nt-side" aria-label="Danh sách ghi chú">
+                <button class="btn btn--primary nt-new" id="newNoteBtn" type="button"><span data-icon="plus"></span>Ghi chú mới</button>
+                <ul class="nt-list" id="noteList"></ul>
+                <button class="btn btn--ghost btn--sm nt-trash-btn" id="trashBtn" type="button" hidden><span data-icon="trash-2" data-icon-size="14"></span>Thùng rác<span class="badge-count" id="trashCount"></span></button>
+            </aside>
+
+            <section class="nt-main">
+                <div class="nt-head">
+                    <button class="btn btn--ghost btn--sm btn-icon" id="toggleListBtn" type="button" aria-pressed="false" title="Ẩn/hiện danh sách ghi chú" aria-label="Ẩn danh sách ghi chú"><span data-icon="panel-left" data-icon-size="16"></span></button>
+                    <input class="nt-title" id="noteTitle" type="text" maxlength="120" placeholder="Ghi chú không tên" aria-label="Tiêu đề ghi chú" autocomplete="off" />
+                    <span class="nt-saved" id="savedState" aria-live="polite"></span>
+                    <button class="btn btn--ghost btn--sm" id="historyBtn" type="button" title="Xem và khôi phục các bản trước của ghi chú"><span data-icon="history" data-icon-size="14"></span>Lịch sử</button>
+                </div>
+
+                <div class="nt-toolbar" role="toolbar" aria-label="Định dạng">
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="heading" title="Tiêu đề" aria-label="Tiêu đề"><span data-icon="heading" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="bold" title="In đậm (Ctrl/Cmd+B)" aria-label="In đậm"><span data-icon="bold" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="italic" title="In nghiêng (Ctrl/Cmd+I)" aria-label="In nghiêng"><span data-icon="italic" data-icon-size="15"></span></button>
+                    <span class="nt-sep"></span>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="list" title="Danh sách" aria-label="Danh sách"><span data-icon="list" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="ordered" title="Danh sách số" aria-label="Danh sách số"><span data-icon="list-ordered" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="task" title="Việc cần làm" aria-label="Việc cần làm"><span data-icon="list-checks" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="quote" title="Trích dẫn" aria-label="Trích dẫn"><span data-icon="quote" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="code" title="Mã" aria-label="Mã"><span data-icon="code" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="table" title="Bảng" aria-label="Chèn bảng"><span data-icon="table" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" data-md="link" title="Liên kết (Ctrl/Cmd+K)" aria-label="Liên kết"><span data-icon="link" data-icon-size="15"></span></button>
+                    <button class="btn btn--ghost btn--sm btn-icon" type="button" id="imageBtn" title="Thêm ảnh (hoặc dán / kéo thả ảnh vào)" aria-label="Thêm ảnh"><span data-icon="image-up" data-icon-size="15"></span></button>
+                    <span class="nt-spacer"></span>
+                    <div class="seg" role="radiogroup" aria-label="Chế độ xem">
+                        <button class="seg-item" type="button" role="radio" data-view="rich" title="Soạn trực quan: bấm nút để định dạng, không cần biết Markdown"><span data-icon="pencil" data-icon-size="14"></span>Soạn</button>
+                        <button class="seg-item" type="button" role="radio" data-view="write" title="Soạn bằng cú pháp Markdown (# tiêu đề, **đậm**, - danh sách…)"><span data-icon="code" data-icon-size="14"></span>Markdown</button>
+                        <button class="seg-item" type="button" role="radio" data-view="preview" title="Chỉ xem (Ctrl/Cmd+E)"><span data-icon="eye" data-icon-size="14"></span>Xem</button>
+                    </div>
+                </div>
+
+                <div class="nt-editor" id="editor" data-view="rich">
+                    <div class="nt-rich nt-preview" id="rich" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Nội dung ghi chú"></div>
+                    <textarea class="nt-source" id="source" spellcheck="true" aria-label="Nội dung ghi chú (Markdown)"
+                        placeholder="Viết ghi chú bằng Markdown…&#10;&#10;# Tiêu đề&#10;**đậm**, *nghiêng*, `mã`&#10;- danh sách&#10;- [ ] việc cần làm&#10;&#10;Dán hoặc kéo thả ảnh vào đây."></textarea>
+                    <article class="nt-preview" id="preview" aria-label="Xem trước"></article>
+                </div>
+            </section>
+        </main>
+
+        <nav class="app-tabbar">
+            <a href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a href="../notes/notes.html" aria-current="page"><span data-icon="notebook-pen"></span>Sổ tay</a>
+            <a href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
+            <a href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+        </nav>
+
+        <input type="file" id="imageInput" accept="image/*" multiple hidden />
+
+        <dialog class="nt-dialog nt-dialog--wide" id="historyDialog" aria-labelledby="historyTitle">
+            <div class="nt-dialog-head">
+                <h2 class="nt-dialog-title" id="historyTitle">Lịch sử phiên bản</h2>
+                <button class="btn btn--ghost btn--sm btn-icon" id="closeHistoryBtn" type="button" aria-label="Đóng"><span data-icon="x"></span></button>
+            </div>
+            <p class="nt-dialog-desc">Tự lưu một bản mỗi 10 phút soạn, và ngay trước khi bạn xoá một đoạn lớn. Giữ 30 bản gần nhất.</p>
+            <p class="nt-dialog-empty" id="historyEmpty">Chưa có bản nào. Bản đầu tiên sẽ được lưu khi bạn bắt đầu sửa ghi chú.</p>
+            <div class="nt-history" id="historyBody">
+                <div class="nt-history-list" id="historyList"></div>
+                <div class="nt-history-view">
+                    <article class="nt-preview nt-history-preview" id="historyPreview"></article>
+                    <div class="nt-dialog-actions"><button class="btn btn--primary" id="historyRestore" type="button">Khôi phục bản này</button></div>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog class="nt-dialog" id="trashDialog" aria-labelledby="trashTitle">
+            <div class="nt-dialog-head">
+                <h2 class="nt-dialog-title" id="trashTitle">Thùng rác</h2>
+                <button class="btn btn--ghost btn--sm btn-icon" id="closeTrashBtn" type="button" aria-label="Đóng"><span data-icon="x"></span></button>
+            </div>
+            <p class="nt-dialog-desc">Ghi chú đã xoá được giữ 30 ngày rồi mới xoá hẳn.</p>
+            <p class="nt-dialog-empty" id="trashEmpty">Thùng rác trống.</p>
+            <ul class="nt-trash-list" id="trashList"></ul>
+            <div class="nt-dialog-actions"><button class="btn btn--ghost btn--sm" id="emptyTrashBtn" type="button">Dọn sạch thùng rác</button></div>
+        </dialog>
+
+        <script src="../../shared/vendor/motion.js"></script>
+
+        <script src="../../shared/icons.js"></script>
+
+        <script src="../../shared/motion-fx.js"></script>
+        <script src="../../shared/ui.js"></script>
+        <script src="markdown.js"></script>
+        <script src="notes.js"></script>
+    </body>
+</html>

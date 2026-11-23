@@ -194,11 +194,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function pickType(card) {
-        const options = ['choice', 'reverse', 'type', 'listen', 'dictation'];
+        const options = ['type'];
+        if (canChoose(card, 'translation')) options.push('choice');
+        if (canChoose(card, 'word')) options.push('reverse', 'listen');
         const ex = (card.example || '').toLowerCase();
-        const w = (card.word || '').toLowerCase();
+        const w = (card.word || '').toLowerCase().trim();
+        const words = w ? w.split(/\s+/).length : 0;
         if (w && ex.includes(w)) options.push('fill');
-        if ((card.word || '').trim().length >= 2) options.push('scramble');
+        // Spelling exercises only make sense for a word or short phrase, not a whole sentence.
+        if (words && words <= 3) options.push('dictation');
+        if (w.length >= 2 && w.length <= 20) options.push('scramble');
         // Match consumes several cards at once — only when enough remain queued.
         if (queue.length >= 2) options.push('match');
         return options[Math.floor(Math.random() * options.length)];
@@ -420,9 +425,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Not enough distinct cards to make a meaningful round → fall back.
         if (matchCards.length < 2) {
-            currentType = 'choice';
-            setTypeLabel('choice');
-            renderChoice();
+            currentType = canChoose(currentCard, 'translation') ? 'choice' : 'type';
+            setTypeLabel(currentType);
+            if (currentType === 'choice') renderChoice();
+            else renderType();
             return;
         }
 
@@ -579,7 +585,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Text-input exercises (type / fill / scramble / dictation)
     const TEXT_INPUTS = {
-        type: () => ({ input: typeInput, submit: typeSubmit, expected: currentCard.translation }),
+        type: () => ({ input: typeInput, submit: typeSubmit, expected: currentCard.translation, lenient: true }),
         fill: () => ({ input: fillInput, submit: fillSubmit, expected: currentCard.word }),
         scramble: () => ({ input: scrambleInput, submit: scrambleSubmit, expected: currentCard.word }),
         dictation: () => ({ input: dictationInput, submit: dictationSubmit, expected: currentCard.word }),
@@ -596,11 +602,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function submitText(kind) {
         if (answered) return;
-        const { input, submit, expected } = TEXT_INPUTS[kind]();
+        const { input, submit, expected, lenient } = TEXT_INPUTS[kind]();
         const user = input.value.trim();
         if (!user) return;
         answered = true;
-        const isCorrect = fuzzyMatch(user, expected);
+        const isCorrect = lenient ? meaningMatch(user, currentCard) : fuzzyMatch(user, expected);
         input.classList.add(isCorrect ? 'correct' : 'wrong');
         input.disabled = true;
         submit.disabled = true;
@@ -687,8 +693,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Global keyboard shortcuts: 1–4 choose (left column in match), A–D right column,
     // Space play audio, Enter continue, Esc exit.
     document.addEventListener('keydown', (e) => {
-        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-        if (e.key === 'Escape') { exitStudy(); return; }
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        // Esc exits, except while typing an answer (IME/Telex users hit Esc to cancel composition).
+        if (e.key === 'Escape') {
+            const el = document.activeElement;
+            if (!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA'))) exitStudy();
+            return;
+        }
         if (exerciseStage.hidden) return;
         const focusEl = document.activeElement;
         const isTextInput = focusEl && (focusEl.tagName === 'INPUT' || focusEl.tagName === 'TEXTAREA') && !focusEl.disabled;
@@ -719,18 +730,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Audio
     function speak(text, slow = false) {
-        if (!window.speechSynthesis || !text) return;
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(text);
-        if (slow) u.rate = 0.6;
-        u.lang = detectSpeechLang(text);
-        // Prefer an installed voice for that language (exact match, then same base language).
-        const voices = window.speechSynthesis.getVoices();
-        const base = u.lang.split('-')[0];
-        const voice = voices.find(v => v.lang.replace('_', '-') === u.lang)
-            || voices.find(v => v.lang.toLowerCase().startsWith(base));
-        if (voice) u.voice = voice;
-        window.speechSynthesis.speak(u);
+        TTS.speak(text, { lang: detectSpeechLang(text), rate: slow ? 0.6 : 1 });
     }
 
     // Script-based language guess (same ranges as content.js TTS fallback).
@@ -760,23 +760,28 @@ document.addEventListener('DOMContentLoaded', () => {
             seen.add(key);
             unique.push(c[field]);
         }
-        const shuffled = shuffle(unique);
-        const result = shuffled.slice(0, count);
-        // Pad with synthetic alternatives if we don't have enough cards yet
-        const fallbacks = field === 'translation'
-            ? ['—', '(không có)', '(khác)']
-            : ['unknown', 'other', 'none'];
-        let i = 0;
-        while (result.length < count) {
-            const fb = fallbacks[i % fallbacks.length] + (i >= fallbacks.length ? ' ' + (i + 1) : '');
-            if (!result.includes(fb) && fb !== card[field]) result.push(fb);
-            i++;
-        }
-        return result;
+        // No fake fillers ("—", "unknown"): they gave the answer away. Fewer real options instead;
+        // pickType() skips multiple-choice types when fewer than 2 real distractors exist.
+        return shuffle(unique).slice(0, count);
     }
+
+    const canChoose = (card, field) => pickDistractors(card, field, 2).length >= 2;
 
     function fuzzyMatch(a, b) {
         return normalize(a) === normalize(b);
+    }
+
+    // Typed meaning: any one sense counts ("kiên cường, bền bỉ" accepts "bền bỉ"), also senses
+    // from the dictionary, and missing Vietnamese diacritics are forgiven.
+    function meaningMatch(user, card) {
+        const senses = [card.translation, ...(card.dictionary || []).flatMap((d) => d.meanings || [])]
+            .flatMap((m) => String(m?.word ?? m ?? '').split(/[,;/]|\s+-\s+/));
+        const u = stripMarks(normalize(user));
+        return senses.some((m) => m.trim() && stripMarks(normalize(m)) === u);
+    }
+
+    function stripMarks(s) {
+        return s.normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
     }
 
     function normalize(s) {
@@ -806,8 +811,20 @@ document.addEventListener('DOMContentLoaded', () => {
         return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
-    function exitStudy() {
-        chrome.tabs.create({ url: chrome.runtime.getURL('pages/flashcards/flashcards.html') });
+    // Return to an already-open flashcards tab instead of piling up duplicates.
+    async function exitStudy() {
+        const url = chrome.runtime.getURL('pages/flashcards/flashcards.html');
+        try {
+            const [ctx] = await chrome.runtime.getContexts({ contextTypes: ['TAB'], documentUrls: [url] });
+            if (ctx) {
+                await chrome.tabs.update(ctx.tabId, { active: true });
+                await chrome.tabs.reload(ctx.tabId); // show updated due counts
+            } else {
+                await chrome.tabs.create({ url });
+            }
+        } catch {
+            await chrome.tabs.create({ url });
+        }
         window.close();
     }
     [closeBtn, backToGridBtn, doneBackBtn].forEach(btn => btn.addEventListener('click', exitStudy));

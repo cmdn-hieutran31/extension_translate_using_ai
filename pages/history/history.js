@@ -217,7 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function saveAsFlashcard(entry) {
         const data = { word: entry.originalText, translation: entry.translation, context: entry.pageUrl };
         chrome.runtime.sendMessage({ action: 'saveFlashcard', data }, (response) => {
-            if (response && response.success) lpToast('Đã lưu thẻ từ', { desc: entry.originalText });
+            if (response && response.success) lpToast(response.duplicate ? 'Từ này đã có trong thẻ từ' : 'Đã lưu thẻ từ', { desc: entry.originalText });
             else showToast(`Lưu thẻ thất bại: ${response ? response.error : 'lỗi không xác định'}`, 'error');
         });
     }

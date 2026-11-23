@@ -59,7 +59,6 @@ function send(msg) {
 
 const SOURCES = {
     google_dict: ['globe', 'Google'],
-    chrome: ['cpu', 'Chrome trên máy'],
     mymemory: ['database', 'MyMemory'],
     ai: ['sparkles', 'Gemini AI'],
     languagetool: ['spell-check', 'LanguageTool'],
@@ -212,6 +211,7 @@ $('openSettingsBtn').addEventListener('click', () => openPage('pages/settings/se
 $('activeModelName').addEventListener('click', () => openPage('pages/settings/settings.html'));
 $('openFlashcardsBtn').addEventListener('click', () => openPage('pages/flashcards/flashcards.html'));
 $('openHistoryBtn').addEventListener('click', () => openPage('pages/history/history.html'));
+$('openNotesBtn').addEventListener('click', () => openPage('pages/notes/notes.html'));
 
 // ===== Selected text from the active tab =====
 async function getSelectedText() {
@@ -274,7 +274,7 @@ function clearInput() {
     gr = { status: 'idle' };
     renderTranslate();
     renderGrammar();
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    TTS.stop();
     chrome.storage.local.remove(['savedSourceText', 'savedTranslationResult']);
     sourceText.focus();
 }
@@ -283,17 +283,18 @@ $('clearBtn').addEventListener('click', clearInput);
 // ===== Text to speech =====
 const TTS_LANGS = { en: 'en-US', vi: 'vi-VN', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT', pt: 'pt-PT', ru: 'ru-RU', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', ar: 'ar-SA', hi: 'hi-IN' };
 function speakText(text, lang, btn) {
-    if (!text || !window.speechSynthesis) return;
-    const playing = btn.getAttribute('aria-pressed') === 'true';
-    window.speechSynthesis.cancel();
+    if (!text) return;
+    // Stop only if really playing; a stale aria-pressed must not swallow the click.
+    const playing = btn.getAttribute('aria-pressed') === 'true' && TTS.isSpeaking();
+    TTS.stop();
     document.querySelectorAll('[aria-pressed="true"][data-tts]').forEach((el) => el.setAttribute('aria-pressed', 'false'));
     if (playing) return;
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = TTS_LANGS[lang] || 'en-US';
     btn.dataset.tts = '1';
-    utterance.onstart = () => btn.setAttribute('aria-pressed', 'true');
-    utterance.onend = utterance.onerror = () => btn.setAttribute('aria-pressed', 'false');
-    window.speechSynthesis.speak(utterance);
+    TTS.speak(text, {
+        lang: TTS_LANGS[lang] || 'en-US',
+        onstart: () => btn.setAttribute('aria-pressed', 'true'),
+        onend: () => btn.setAttribute('aria-pressed', 'false'),
+    });
 }
 
 $('speakSourceBtn').addEventListener('click', (e) => {
@@ -378,7 +379,27 @@ function setBusy(container, busy) {
 // ===== Translate =====
 targetLang.addEventListener('change', () => chrome.storage.local.set({ savedTargetLang: targetLang.value }));
 
+// Swap: translation becomes the input, detected source language becomes the target. Popup-only —
+// not saved, so hover/quick-popup keep translating into the user's usual language.
+const swapBtn = document.querySelector('.pp-swap');
+swapBtn.addEventListener('click', () => {
+    const r = tr.result;
+    if (tr.status !== 'success' || !r) return;
+    chrome.i18n.detectLanguage(sourceText.value, (res) => {
+        const from = (r.detectedLanguage || res?.languages?.[0]?.language || '').split('-')[0];
+        const supported = [...targetLang.options].some((o) => o.value === from);
+        if (!supported || from === targetLang.value) {
+            lpToast('Không đảo chiều được', { type: 'error', desc: 'Không xác định được ngôn ngữ nguồn.' });
+            return;
+        }
+        setSourceText(r.text);
+        targetLang.value = from;
+        runTranslate();
+    });
+});
+
 function renderTranslate() {
+    swapBtn.disabled = tr.status !== 'success';
     const el = translateResult;
     el.setAttribute('aria-busy', String(tr.status === 'loading'));
     if (tr.status === 'loading') el.innerHTML = skeletonHtml('Đang dịch…');
@@ -479,14 +500,15 @@ async function saveCurrentFlashcard(btn) {
     if (!r || r.saved) return;
     btn.classList.add('loading');
     try {
-        await send({
+        const res = await send({
             action: 'saveFlashcard',
-            data: { word: r.word, translation: r.text, context: 'popup', example: r.word, dictionary: [] },
+            data: { word: r.word, translation: r.text, context: 'popup', example: '', dictionary: r.dictionary || [] },
         });
         r.saved = true;
         chrome.storage.local.set({ savedTranslationResult: r });
         renderTranslate();
         updateDueBadge();
+        if (res.duplicate) lpToast('Từ này đã có trong thẻ từ', { desc: r.word });
     } catch (error) {
         btn.classList.remove('loading');
         lpToast('Không lưu được thẻ', { type: 'error', desc: error.message });
@@ -700,15 +722,19 @@ function handleImageFile(file) {
     reader.readAsDataURL(file);
 }
 
+let ocrRequestId = 0;
 async function extractText() {
+    const id = ++ocrRequestId;
     ocr = { ...ocr, status: 'loading', error: '' };
     renderImage();
     try {
         const response = await send({ action: 'callExtractTextAPI', imageData: ocr.url });
+        if (id !== ocrRequestId) return; // a newer image replaced this one
         const text = String(response.data || '').trim();
         if (text) ocr = { ...ocr, status: 'done', text, source: response.source || 'ai' };
         else ocr = { ...ocr, status: 'error', error: 'Không tìm thấy văn bản trong ảnh.' };
     } catch (error) {
+        if (id !== ocrRequestId) return;
         ocr = { ...ocr, status: 'error', error: error.message || 'Trích xuất ảnh thất bại.' };
     }
     renderImage();
@@ -743,6 +769,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (savedTargetLang) targetLang.value = savedTargetLang;
 
     const selectedText = await getSelectedText();
+    let lastPicked = selectedText; // side panel: only react when the page selection actually changes
     if (selectedText) setSourceText(selectedText);
     else if (savedSourceText) {
         setSourceText(savedSourceText);
@@ -756,12 +783,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderGrammar();
     setTab('translate');
     sourceText.focus();
+    if (selectedText) runTranslate(); // opened on a selection: translate right away
 
     // Side panel stays open: pick up a new page selection whenever the user comes back to it.
     if (!isPopup) {
         window.addEventListener('focus', async () => {
             const text = await getSelectedText();
-            if (text && text !== sourceText.value) setSourceText(text);
+            if (!text || text === lastPicked) return;
+            lastPicked = text;
+            if (text === sourceText.value.trim()) return;
+            setSourceText(text);
+            setTab('translate');
+            runTranslate(); // replaces the old result, which belonged to the previous text
         });
     }
 });

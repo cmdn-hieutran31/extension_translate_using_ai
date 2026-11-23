@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "AI Translator & Grammar Check",
+  "name": "Lingo — Dịch, sửa ngữ pháp & học từ vựng",
   "version": "1.1.0",
-  "description": "Translate text and check grammar using AI",
+  "description": "Bôi đen để dịch, kiểm tra ngữ pháp khi gõ, đọc chữ trong ảnh và lưu từ mới thành thẻ ôn tập theo lịch lặp lại ngắt quãng.",
   "author": "Hieu Tran H",
   "permissions": [
     "activeTab",
@@ -12,7 +12,8 @@
     "alarms",
     "notifications",
     "sidePanel",
-    "offscreen"
+    "tts",
+    "unlimitedStorage"
   ],
   "host_permissions": [
     "https://generativelanguage.googleapis.com/*",
@@ -40,12 +41,12 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["shared/icons.js", "src/content.js"]
+      "js": ["shared/vendor/motion.js", "shared/icons.js", "shared/motion-fx.js", "shared/tts.js", "src/content.js", "src/highlight.js"]
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["assets/icons/*.png", "shared/tokens.css", "shared/components.css", "pages/settings/settings.html", "pages/history/history.html", "pages/flashcards/flashcards.html", "pages/flashcards/study.html"],
+      "resources": ["shared/tokens.css", "shared/components.css", "assets/fonts/*.woff2"],
       "matches": ["<all_urls>"]
     }
   ],
@@ -64,7 +65,7 @@
         "chromeos": "Alt+Shift+T",
         "linux": "Alt+Shift+T"
       },
-      "description": "Translate selected text"
+      "description": "Dịch đoạn đang chọn"
     },
     "check-grammar": {
       "suggested_key": {
@@ -74,7 +75,7 @@
         "chromeos": "Alt+Shift+G",
         "linux": "Alt+Shift+G"
       },
-      "description": "Check grammar of selected text"
+      "description": "Kiểm tra ngữ pháp đoạn đang chọn"
     },
     "open-settings": {
       "suggested_key": {
@@ -84,7 +85,7 @@
         "chromeos": "Alt+Shift+S",
         "linux": "Alt+Shift+S"
       },
-      "description": "Open AI Translator settings"
+      "description": "Mở cài đặt"
     },
     "open-flashcards": {
       "suggested_key": {
@@ -94,10 +95,10 @@
         "chromeos": "Alt+Shift+F",
         "linux": "Alt+Shift+F"
       },
-      "description": "Open My Flashcards"
+      "description": "Mở thẻ từ"
     },
     "open-history": {
-      "description": "Open Translation History"
+      "description": "Mở lịch sử dịch"
     }
   }
 }
