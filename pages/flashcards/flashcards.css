@@ -50,13 +50,14 @@
 .fc-face {
   position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px;
   padding: 12px 12px 14px 16px; overflow: hidden;
-  border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface);
+  border: 1.5px solid var(--border); border-radius: var(--r-md); background: var(--surface);
+  box-shadow: var(--shadow-sm);
   backface-visibility: hidden; -webkit-backface-visibility: hidden;
-  cursor: pointer; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+  cursor: pointer; transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
 }
-.fc-face:hover { border-color: var(--border-strong); }
-.fc-back { transform: rotateY(180deg); border-color: var(--accent-border); box-shadow: var(--shadow-md); }
-.fc-back:hover { border-color: var(--accent-border); }
+.fc-face:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); transform: translate(-1px, -1px); }
+.fc-back { transform: rotateY(180deg); border-color: var(--accent); box-shadow: var(--shadow-sm); }
+.fc-back:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
 
 .fc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .fc-actions { display: flex; }
@@ -74,7 +75,8 @@
 
 .fc-word {
   align-self: flex-start; max-width: 100%; margin-top: 4px; padding: 0; border: 0; background: none;
-  font-size: 22px; font-weight: var(--fw-semibold); line-height: 1.2; letter-spacing: -.01em; color: var(--text);
+  font-family: var(--font-display); font-style: italic;
+  font-size: 24px; font-weight: var(--fw-bold); line-height: 1.2; letter-spacing: -.02em; color: var(--text);
   text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: var(--r-xs);
 }
 .fc-word:hover { text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; }

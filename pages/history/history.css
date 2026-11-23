@@ -12,7 +12,7 @@
 
 /* ---------- Groups + rows ---------- */
 .hist-list { display: flex; flex-direction: column; gap: 20px; }
-.hist-group-label { display: flex; gap: 8px; margin: 0 0 8px; line-height: 16px; }
+.hist-group-label { display: flex; gap: 8px; margin: 0 0 8px; line-height: 16px; font-family: var(--mono); font-size: var(--fs-11); font-weight: var(--fw-bold); text-transform: uppercase; letter-spacing: 0.05em; }
 .hist-group-count { color: var(--text-4); }
 .hist-group-rows { overflow: hidden; }
 

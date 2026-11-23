@@ -3,17 +3,25 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Lingo</title>
+        <title>Lingo — Cyber-Editorial</title>
         <link rel="stylesheet" href="../../shared/tokens.css" />
         <link rel="stylesheet" href="../../shared/components.css" />
         <link rel="stylesheet" href="popup.css" />
     </head>
     <body class="lp-base">
         <div class="pp-app">
+            <!-- Top Cyber Ticker Bar -->
+            <div class="pp-ticker">
+                <span class="pp-ticker-dot"></span>
+                <span class="pp-ticker-label">LINGO // SYS_V2.0</span>
+                <span class="pp-spacer"></span>
+                <span class="pp-ticker-meta">EDITION: KINFOLK</span>
+            </div>
+
             <header class="pp-header">
                 <div class="pp-logo">
-                    <span class="pp-logo-mark" data-icon="languages" data-icon-size="13"></span>
-                    <span class="pp-logo-name">Lingo</span>
+                    <span class="pp-logo-mark" data-icon="languages" data-icon-size="14"></span>
+                    <span class="pp-logo-name">Lingo.</span>
                 </div>
                 <div class="pp-spacer"></div>
                 <button class="btn btn--ghost btn-icon" id="openSidePanelBtn" type="button" title="Mở Side Panel" aria-label="Mở Side Panel">
@@ -27,7 +35,7 @@
             <div class="banner pp-banner" id="apiKeyBanner" hidden>
                 <span data-icon="key-round" data-icon-size="16"></span>
                 <div class="pp-banner-body">
-                    <div class="banner-title">Chưa có Gemini API key</div>
+                    <div class="banner-title">CHƯA CÓ GEMINI API KEY</div>
                     <div class="banner-desc">Thêm key để dịch bằng AI và kiểm tra sâu.</div>
                 </div>
                 <button class="btn btn--secondary btn--sm" id="openSettingsFromBanner" type="button">Mở Cài đặt</button>
@@ -36,13 +44,13 @@
             <div class="pp-tabs">
                 <div class="seg seg--block" role="tablist" aria-label="Chế độ" id="tabList">
                     <button class="seg-item" role="tab" type="button" id="tab-translate" data-tab="translate" aria-controls="pp-main" aria-selected="true">
-                        <span data-icon="languages" data-icon-size="14"></span>Dịch
+                        <span class="tab-num">01/</span>Dịch thuật
                     </button>
                     <button class="seg-item" role="tab" type="button" id="tab-grammar" data-tab="grammar" aria-controls="pp-main" aria-selected="false" tabindex="-1">
-                        <span data-icon="spell-check" data-icon-size="14"></span>Ngữ pháp
+                        <span class="tab-num">02/</span>Ngữ pháp
                     </button>
                     <button class="seg-item" role="tab" type="button" id="tab-image" data-tab="image" aria-controls="pp-main" aria-selected="false" tabindex="-1">
-                        <span data-icon="image" data-icon-size="14"></span>Ảnh
+                        <span class="tab-num">03/</span>OCR Ảnh
                     </button>
                 </div>
             </div>
@@ -51,30 +59,30 @@
                 <!-- Dịch + Ngữ pháp share the input -->
                 <div class="pp-langs" id="langRow">
                     <select class="select" id="sourceLang" aria-label="Ngôn ngữ nguồn">
-                        <option value="auto">Tự nhận diện</option>
+                        <option value="auto">TỰ NHẬN DIỆN (AUTO)</option>
                     </select>
                     <button class="btn btn--ghost btn--sm btn-icon pp-swap" type="button" disabled title="Đảo chiều: dịch ngược bản dịch" aria-label="Đảo chiều">
                         <span data-icon="arrow-right-left" data-icon-size="14"></span>
                     </button>
                     <select class="select" id="targetLang" aria-label="Ngôn ngữ đích">
-                        <option value="vi">Tiếng Việt</option>
-                        <option value="en">Tiếng Anh</option>
-                        <option value="ja">Tiếng Nhật</option>
-                        <option value="ko">Tiếng Hàn</option>
-                        <option value="zh">Tiếng Trung</option>
-                        <option value="fr">Tiếng Pháp</option>
-                        <option value="de">Tiếng Đức</option>
-                        <option value="es">Tiếng Tây Ban Nha</option>
-                        <option value="it">Tiếng Ý</option>
-                        <option value="pt">Tiếng Bồ Đào Nha</option>
-                        <option value="ru">Tiếng Nga</option>
-                        <option value="ar">Tiếng Ả Rập</option>
-                        <option value="hi">Tiếng Hindi</option>
+                        <option value="vi">TIẾNG VIỆT [VI]</option>
+                        <option value="en">TIẾNG ANH [EN]</option>
+                        <option value="ja">TIẾNG NHẬT [JA]</option>
+                        <option value="ko">TIẾNG HÀN [KO]</option>
+                        <option value="zh">TIẾNG TRUNG [ZH]</option>
+                        <option value="fr">TIẾNG PHÁP [FR]</option>
+                        <option value="de">TIẾNG ĐỨC [DE]</option>
+                        <option value="es">TIẾNG TÂY BAN NHA [ES]</option>
+                        <option value="it">TIẾNG Ý [IT]</option>
+                        <option value="pt">TIẾNG BỒ ĐÀO NHA [PT]</option>
+                        <option value="ru">TIẾNG NGA [RU]</option>
+                        <option value="ar">TIẾNG Ả RẬP [AR]</option>
+                        <option value="hi">TIẾNG HINDI [HI]</option>
                     </select>
                 </div>
 
                 <div class="pp-input" id="inputCard">
-                    <textarea id="sourceText" maxlength="5000" placeholder="Nhập hoặc dán văn bản…" aria-label="Văn bản cần dịch" autofocus></textarea>
+                    <textarea id="sourceText" maxlength="5000" placeholder="Nhập hoặc dán văn bản cần dịch…" aria-label="Văn bản cần dịch" autofocus></textarea>
                     <div class="pp-input-bar">
                         <span class="pp-count" id="charCount">0 / 5000</span>
                         <div class="pp-input-actions">
@@ -89,7 +97,7 @@
                 </div>
 
                 <button class="btn btn--primary btn--block pp-primary" id="mainBtn" type="button">
-                    <span id="mainBtnLabel">Dịch</span>
+                    <span id="mainBtnLabel">Thực hiện Dịch</span>
                     <span class="pp-kbds" aria-hidden="true"><span class="kbd" id="modKey">⌘</span><span class="kbd">↵</span></span>
                 </button>
 
@@ -118,9 +126,7 @@
         <input type="file" id="imageInput" accept="image/*" hidden />
 
         <script src="../../shared/vendor/motion.js"></script>
-
         <script src="../../shared/icons.js"></script>
-
         <script src="../../shared/motion-fx.js"></script>
         <script src="../../shared/ui.js"></script>
         <script src="../../shared/tts.js"></script>

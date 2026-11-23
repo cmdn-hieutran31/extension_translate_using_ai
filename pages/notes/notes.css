@@ -57,8 +57,9 @@
 .nt-head > .btn { flex: none; color: var(--text-3); }
 .nt-head > .btn:hover, .nt-head > .btn[aria-pressed="true"] { color: var(--text); }
 .nt-title {
-  flex: 1; min-width: 0; padding: 4px 0; border: 0; border-bottom: 1px solid transparent; background: none;
-  font-size: var(--fs-20, 20px); font-weight: var(--fw-semibold); color: var(--text);
+  flex: 1; min-width: 0; padding: 4px 0; border: 0; border-bottom: 2px solid transparent; background: none;
+  font-family: var(--font-display); font-style: italic;
+  font-size: var(--fs-24, 24px); font-weight: var(--fw-bold); color: var(--text);
 }
 .nt-title:focus { outline: none; border-bottom-color: var(--accent); }
 .nt-saved { font-size: var(--fs-12); color: var(--text-3); white-space: nowrap; }

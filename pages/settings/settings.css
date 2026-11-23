@@ -21,7 +21,7 @@ html { scroll-padding-top: 76px; scroll-behavior: smooth; }
 /* ---------- Content ---------- */
 .st-content { flex: 1; min-width: 0; max-width: 680px; display: flex; flex-direction: column; gap: 40px; padding-top: 4px; }
 .st-section { display: flex; flex-direction: column; gap: 12px; }
-.st-h2 { margin: 0; font-size: var(--fs-16); font-weight: var(--fw-semibold); line-height: 1.3; }
+.st-h2 { margin: 0; font-family: var(--font-display); font-style: italic; font-size: var(--fs-18, 18px); font-weight: var(--fw-bold); line-height: 1.3; }
 .st-lead { margin: 2px 0 0; color: var(--text-3); text-wrap: pretty; }
 
 /* Setting row: padding 14/16, label 13/500, description 12 --text-3 */
