@@ -56,7 +56,7 @@
                 const name = el('span', 'gr-item-name');
                 name.append(el('span', 'gr-item-vi', l.viTitle), el('span', 'gr-item-en', l.title));
                 a.append(name);
-                if (GP.lessonHasDue(progress, l.id, now)) a.append(Object.assign(el('span', 'gr-due-dot'), { title: 'Có câu cần ôn' }));
+                if (GP.lessonHasDue(progress, LESSONS, l.id, now)) a.append(Object.assign(el('span', 'gr-due-dot'), { title: 'Có câu cần ôn' }));
                 if (progress.lessons[l.id]) a.append(Object.assign(el('span', 'gr-done-mark', '✓'), { title: 'Đã làm bài tập' }));
                 const li = el('li');
                 li.append(a);
@@ -254,6 +254,8 @@
     document.addEventListener('keydown', (e) => {
         if (!session || session.done || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.key === 'Enter') {
+            // A focused button (Thoát, an answer option…) keeps its own Enter = click.
+            if (e.target.closest?.('button') && !e.target.matches('.gr-check, .gr-next')) return;
             e.preventDefault();
             if (session.answered) nextQuestion();
             else {

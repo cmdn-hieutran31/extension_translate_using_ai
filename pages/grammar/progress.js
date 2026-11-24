@@ -45,8 +45,8 @@
             .map(([id]) => idx.get(id));
     }
 
-    function lessonHasDue(p, lessonId, nowMs) {
-        return Object.entries(p.items).some(([id, item]) => id.startsWith(`${lessonId}:`) && isDue(item, nowMs));
+    function lessonHasDue(p, lessons, lessonId, nowMs) {
+        return dueItems(p, lessons, nowMs).some((x) => x.lesson.id === lessonId);
     }
 
     // n random exercises from lessons already practised (all lessons if fewer than 2), no repeats,
@@ -85,7 +85,10 @@
         assert.ok(p.items['a:2'] && Date.parse(p.items['a:2'].nextReviewAt) === t0 + 10 * 60e3);
         assert.strictEqual(dueItems(p, lessons, t0).length, 0);
         assert.strictEqual(dueItems(p, lessons, t0 + 11 * 60e3)[0].ex.id, 'a:2');
-        assert.ok(lessonHasDue(p, 'a', t0 + 11 * 60e3) && !lessonHasDue(p, 'b', t0 + 11 * 60e3));
+        assert.ok(lessonHasDue(p, lessons, 'a', t0 + 11 * 60e3) && !lessonHasDue(p, lessons, 'b', t0 + 11 * 60e3));
+        // an exercise removed from the content can never be answered again → must not keep the dot on
+        const orphan = { ...p, items: { 'b:99': { ...p.items['a:2'] } } };
+        assert.ok(!lessonHasDue(orphan, lessons, 'b', t0 + 11 * 60e3));
         p.items['gone:9'] = { ...p.items['a:2'] };
         assert.strictEqual(dueItems(p, lessons, t0 + 11 * 60e3).length, 1);
         const m0 = mixedSession(emptyProgress(), lessons, () => 0.42);

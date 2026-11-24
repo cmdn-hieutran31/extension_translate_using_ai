@@ -69,7 +69,7 @@ Với **before / after** thứ tự đã rõ, nên dùng quá khứ đơn cho c�
         { id: 'past-perfect:8', type: 'fix',
           sentence: 'He said he has lost his wallet.',
           answers: ['He said he had lost his wallet.'],
-          explain: 'Câu tường thuật với “said” → lùi thì: has lost → had lost.' },
+          explain: 'Câu tường thuật với “said” thường lùi thì: has lost → had lost. (Giữ “has lost” chỉ được khi việc đó vẫn còn đúng lúc nói — ở bài này hãy luyện lùi thì.)' },
         { id: 'past-perfect:9', type: 'fix',
           sentence: 'I had went to bed before she called.',
           answers: ['I had gone to bed before she called.', "I'd gone to bed before she called."],

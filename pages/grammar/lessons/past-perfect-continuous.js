@@ -21,7 +21,7 @@
 
 ## Dấu hiệu nhận biết
 
-for / since + mốc, before, until, when (+ việc xảy ra sau), all day / all night — trong câu kể chuyện quá khứ
+for + khoảng thời gian, since + mốc, before, until, when (+ việc xảy ra sau), all day / all night — trong câu kể chuyện quá khứ
 
 ## Dễ nhầm với
 
