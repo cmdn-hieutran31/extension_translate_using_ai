@@ -1,0 +1,110 @@
+/* Ngữ pháp — page layout only; tokens + components come from shared/. */
+
+.gr-page { max-width: 1100px; }
+.gr-doc-wrap { max-width: 760px; margin: 0 auto; }
+
+/* ---------- Danh sách ---------- */
+.gr-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.gr-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.gr-col { min-width: 0; }
+.gr-col-title { margin: 0 0 8px; }
+.gr-items {
+  margin: 0; padding: 0; list-style: none;
+  border: 1.5px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.gr-items li + li { border-top: 1px solid var(--border); }
+.gr-item {
+  display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 10px 14px;
+  color: var(--text); text-decoration: none;
+  transition: background var(--dur-fast) var(--ease);
+}
+.gr-item:hover, .gr-item:focus-visible { background: var(--bg-hover); outline: none; }
+.gr-item-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gr-item-vi { font-weight: var(--fw-semibold); }
+.gr-item-en { font: var(--fs-11) var(--mono); color: var(--text-3); }
+.gr-done-mark { color: var(--success-text); font-weight: var(--fw-bold); }
+.gr-due-dot {
+  display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+.gr-legend { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; font-size: var(--fs-12); color: var(--text-3); }
+.gr-legend .gr-due-dot { margin-left: 12px; }
+
+/* ---------- Bài học ---------- */
+.gr-back { margin: 0 0 12px -8px; text-decoration: none; }
+.gr-lesson-head { margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1.5px solid var(--border-subtle); }
+.gr-en { margin: 4px 0 8px; font: var(--fs-13) var(--mono); color: var(--text-3); }
+
+.gr-doc { font-size: var(--fs-15); line-height: 1.7; color: var(--text); overflow-wrap: anywhere; }
+.gr-doc > :first-child { margin-top: 0; }
+.gr-doc h2 { margin: 1.6em 0 0.5em; font: var(--fw-bold) var(--fs-12) / 1.3 var(--mono); text-transform: uppercase; letter-spacing: .05em; color: var(--accent-text); }
+.gr-doc p, .gr-doc ul { margin: 0 0 0.8em; }
+.gr-doc ul { padding-left: 1.3em; }
+.gr-doc li { margin: 0.25em 0; }
+.gr-doc strong { font-weight: var(--fw-bold); }
+.gr-doc .md-table { margin: 0 0 0.8em; overflow-x: auto; }
+.gr-doc table { width: 100%; border-collapse: collapse; font-size: 0.94em; border: 1.5px solid var(--border); }
+.gr-doc th, .gr-doc td { padding: 8px 12px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.gr-doc th { background: var(--bg-muted); font: var(--fw-bold) var(--fs-11) var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+
+.gr-lesson-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 28px; padding-top: 20px; border-top: 1.5px solid var(--border-subtle); }
+.gr-last { font: var(--fs-12) var(--mono); color: var(--text-3); }
+
+/* ---------- Phiên làm bài ---------- */
+.gr-session-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.gr-count { font: var(--fw-bold) var(--fs-12) var(--mono); color: var(--text-2); }
+.gr-bar { height: 6px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-muted); overflow: hidden; }
+.gr-bar-fill { height: 100%; width: 0; background: var(--accent); transition: width var(--dur) var(--ease); }
+
+.gr-q { padding: 22px 24px; }
+.gr-q-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.gr-sentence { margin: 0 0 18px; font-size: var(--fs-20); line-height: 1.5; color: var(--text); }
+.gr-blank { color: var(--accent-text); font-weight: var(--fw-bold); letter-spacing: .05em; }
+
+.gr-answer { display: flex; flex-direction: column; gap: 8px; }
+.gr-input-row { display: flex; gap: 8px; }
+.gr-input { flex: 1; min-width: 0; height: var(--h-lg); font-size: var(--fs-15); }
+.gr-input.correct, .gr-input.correct:disabled { border-color: var(--success); background: var(--success-subtle); color: var(--text); }
+.gr-input.wrong, .gr-input.wrong:disabled { border-color: var(--danger); background: var(--danger-subtle); color: var(--text); }
+.gr-check { height: var(--h-lg); }
+
+.gr-option {
+  display: flex; align-items: center; gap: 10px; min-height: var(--h-lg); padding: 8px 12px;
+  border: 1.5px solid var(--border); border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-sm);
+  color: var(--text); font: inherit; font-size: var(--fs-15); text-align: left; cursor: pointer;
+}
+.gr-option:hover:not(:disabled) { background: var(--bg-hover); }
+.gr-option:disabled { cursor: default; }
+.gr-option:disabled:not(.correct):not(.wrong) { opacity: .55; }
+.gr-option.correct { border-color: var(--success); background: var(--success-subtle); }
+.gr-option.wrong { border-color: var(--danger); background: var(--danger-subtle); }
+
+.gr-feedback { margin-top: 18px; padding: 14px 16px; border: 1.5px solid var(--border); border-left-width: 5px; border-radius: var(--r-md); }
+.gr-feedback--ok { border-left-color: var(--success); background: var(--success-subtle); }
+.gr-feedback--bad { border-left-color: var(--danger); background: var(--danger-subtle); }
+.gr-feedback p { margin: 0 0 6px; }
+.gr-verdict { font: var(--fw-bold) var(--fs-13) var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.gr-feedback--ok .gr-verdict { color: var(--success-text); }
+.gr-feedback--bad .gr-verdict { color: var(--danger-text); }
+.gr-correct { font-size: var(--fs-15); }
+.gr-explain { color: var(--text-2); line-height: 1.6; }
+.gr-next { margin-top: 8px; }
+
+/* ---------- Tổng kết ---------- */
+.gr-summary { padding: 24px; }
+.gr-score { margin: 4px 0 16px; font: var(--fw-bold) var(--fs-28) / 1.2 var(--font-display); font-style: italic; }
+.gr-miss-list { margin: 0 0 20px; padding: 0; list-style: none; }
+.gr-miss, .gr-perfect { padding: 10px 0; border-top: 1px solid var(--border); }
+.gr-miss p { margin: 0; }
+.gr-miss-q { color: var(--text-2); }
+.gr-miss-a { margin-top: 2px; }
+.gr-miss-lesson { margin-top: 2px; font: var(--fs-11) var(--mono); color: var(--text-3); }
+.gr-perfect { color: var(--success-text); }
+.gr-summary-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 760px) {
+  .gr-cols { grid-template-columns: 1fr; }
+  .gr-q { padding: 18px 16px; }
+  .gr-sentence { font-size: var(--fs-18); }
+}

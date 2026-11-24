@@ -17,6 +17,7 @@ const LP_ENTER = [
   '.hist-group', '.hist-row',
   '.nt-item', '.nt-trash-item', '.nt-rev',
   '.st-card', '.st-option', '.st-tile', '.st-match-btn', '.st-missed-row', '.st-feedback', '.st-key-row', '.st-row--compact',
+  '.gr-col', '.gr-q', '.gr-miss',
   '.qp', '.gd', '.ai-translator-icon',
 ].join(',');
 const LP_PRESS = 'button:not(:disabled), .btn, .card--interactive, .fc-card, .nt-item, .seg button, a.app-nav-item';

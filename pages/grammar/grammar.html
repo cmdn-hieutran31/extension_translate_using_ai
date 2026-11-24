@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="vi">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Lingo — Ngữ pháp</title>
+        <link rel="stylesheet" href="../../shared/tokens.css" />
+        <link rel="stylesheet" href="../../shared/components.css" />
+        <link rel="stylesheet" href="grammar.css" />
+    </head>
+
+    <body class="lp-base">
+        <nav class="app-nav">
+            <a class="app-logo" href="../flashcards/flashcards.html"><span class="app-logo-mark"><span data-icon="languages"></span></span>Lingo</a>
+            <a class="app-nav-item" href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a class="app-nav-item" href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
+            <a class="app-nav-item" href="../grammar/grammar.html" aria-current="page"><span data-icon="graduation-cap"></span>Ngữ pháp</a>
+            <a class="app-nav-item" href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
+            <a class="app-nav-item" href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+            <span class="app-nav-spacer"></span>
+            <button class="btn btn--ghost btn-icon" id="themeToggleBtn" type="button" aria-label="Đổi giao diện sáng/tối"><span data-icon="sun-moon"></span></button>
+        </nav>
+
+        <main class="page gr-page">
+            <!-- Danh sách bài -->
+            <section id="listView" hidden>
+                <header class="page-header">
+                    <div>
+                        <h1 class="page-title">Ngữ pháp</h1>
+                        <p class="page-desc">Ôn lại 12 thì tiếng Anh: xem nhanh công thức, làm bài tập, câu sai sẽ được nhắc ôn lại.</p>
+                    </div>
+                    <div class="gr-actions">
+                        <button class="btn btn--primary" id="dueBtn" type="button"><span data-icon="calendar-check"></span><span id="dueLabel">Ôn hôm nay</span></button>
+                        <button class="btn btn--secondary" id="mixedBtn" type="button"><span data-icon="shuffle"></span>Ôn trộn</button>
+                    </div>
+                </header>
+                <div class="gr-cols" id="cols"></div>
+                <p class="gr-legend"><span class="gr-done-mark">✓</span> đã làm bài tập <span class="gr-due-dot"></span> có câu cần ôn</p>
+            </section>
+
+            <!-- Một bài: cheat sheet -->
+            <section id="lessonView" class="gr-doc-wrap" hidden>
+                <a class="btn btn--ghost btn--sm gr-back" href="#"><span data-icon="arrow-left"></span>Tất cả các thì</a>
+                <header class="gr-lesson-head">
+                    <h1 class="page-title" id="lessonTitle"></h1>
+                    <p class="gr-en" id="lessonEn"></p>
+                    <span class="badge-status badge-status--due" id="draftBadge" hidden>Bản nháp</span>
+                </header>
+                <article class="gr-doc" id="lessonBody"></article>
+                <div class="gr-lesson-foot">
+                    <button class="btn btn--primary btn--lg" id="startBtn" type="button"><span data-icon="target"></span><span id="startLabel">Làm bài tập</span></button>
+                    <span class="gr-last" id="lastScore"></span>
+                </div>
+            </section>
+
+            <!-- Phiên làm bài -->
+            <section id="sessionView" class="gr-doc-wrap" hidden>
+                <div class="gr-session-top">
+                    <button class="btn btn--ghost btn--sm" id="quitBtn" type="button"><span data-icon="x"></span>Thoát</button>
+                    <span class="gr-count" id="sessionCount"></span>
+                </div>
+                <div class="gr-bar"><div class="gr-bar-fill" id="barFill"></div></div>
+                <div id="qHost"></div>
+            </section>
+
+            <!-- Tổng kết -->
+            <section id="summaryView" class="gr-doc-wrap" hidden>
+                <div class="card gr-summary">
+                    <p class="label-caps">Kết quả</p>
+                    <p class="gr-score" id="sumScore"></p>
+                    <ul class="gr-miss-list" id="sumList"></ul>
+                    <div class="gr-summary-actions">
+                        <button class="btn btn--primary" id="againBtn" type="button"><span data-icon="rotate-cw"></span>Làm lại</button>
+                        <button class="btn btn--secondary" id="homeBtn" type="button"><span data-icon="arrow-left"></span>Về danh sách</button>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <nav class="app-tabbar">
+            <a href="../flashcards/flashcards.html"><span data-icon="layers"></span>Thẻ từ</a>
+            <a href="../notes/notes.html"><span data-icon="notebook-pen"></span>Sổ tay</a>
+            <a href="../grammar/grammar.html" aria-current="page"><span data-icon="graduation-cap"></span>Ngữ pháp</a>
+            <a href="../history/history.html"><span data-icon="history"></span>Lịch sử</a>
+            <a href="../settings/settings.html"><span data-icon="settings"></span>Cài đặt</a>
+        </nav>
+
+        <script src="../../shared/vendor/motion.js"></script>
+        <script src="../../shared/icons.js"></script>
+        <script src="../../shared/motion-fx.js"></script>
+        <script src="../../shared/ui.js"></script>
+        <script src="../../shared/fsrs.js"></script>
+        <script src="../notes/markdown.js"></script>
+        <script src="grade.js"></script>
+        <script src="progress.js"></script>
+        <script src="lessons/present-simple.js"></script>
+        <script src="lessons/present-continuous.js"></script>
+        <script src="lessons/present-perfect.js"></script>
+        <script src="lessons/present-perfect-continuous.js"></script>
+        <script src="lessons/past-simple.js"></script>
+        <script src="lessons/past-continuous.js"></script>
+        <script src="lessons/past-perfect.js"></script>
+        <script src="lessons/past-perfect-continuous.js"></script>
+        <script src="lessons/future-simple.js"></script>
+        <script src="lessons/future-continuous.js"></script>
+        <script src="lessons/future-perfect.js"></script>
+        <script src="lessons/future-perfect-continuous.js"></script>
+        <script src="grammar.js"></script>
+    </body>
+</html>
