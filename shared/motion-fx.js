@@ -159,5 +159,9 @@ function lpMotionAttach(root = document) {
   }
 }
 
+// The content script import()s this file as a module, so publish the entry points explicitly.
+globalThis.lpMotionAttach = lpMotionAttach;
+globalThis.lpExit = lpExit;
+
 // Extension pages attach to the whole document; the content script calls lpMotionAttach(shadowRoot) itself.
 if (typeof chrome !== 'undefined' && location.protocol === 'chrome-extension:') lpMotionAttach(document);

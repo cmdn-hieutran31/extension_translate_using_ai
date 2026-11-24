@@ -41,12 +41,12 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["shared/vendor/motion.js", "shared/icons.js", "shared/motion-fx.js", "shared/tts.js", "src/content.js", "src/highlight.js"]
+      "js": ["shared/icons.js", "shared/tts.js", "src/content.js", "src/highlight.js"]
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["shared/tokens.css", "shared/components.css", "assets/fonts/*.woff2"],
+      "resources": ["shared/tokens.css", "shared/components.css", "shared/vendor/motion.js", "shared/motion-fx.js"],
       "matches": ["<all_urls>"]
     }
   ],

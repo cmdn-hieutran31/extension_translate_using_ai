@@ -19,7 +19,7 @@ Chrome Extension (Manifest V3) for AI-powered text translation, grammar checking
 
 **After code changes:** Click the reload icon next to the extension in `chrome://extensions/`. For content script changes, also reload the target webpage.
 
-There are no build steps, lint commands, or test commands in this repo.
+There are no build steps or dependencies. `node scripts/check.js` is the one check: it fails if a class used in HTML/JS markup has no CSS rule anywhere (catches redesigns dropping CSS still in use; pure JS-hook classes go in its `HOOKS` set) and runs the `fsrs.js`/`markdown.js` self-checks. Run it after CSS/markup changes.
 
 ## File Layout
 
@@ -29,8 +29,8 @@ There are no build steps, lint commands, or test commands in this repo.
 - `pages/popup/`, `pages/settings/`, `pages/flashcards/` (+ `study.html`), `pages/history/`, `pages/notes/` — each a paired `.html`/`.js`/`.css`
 - `shared/icons.js`, `shared/page.css`, `shared/theme.css` — shared across content script and extension pages
 - `shared/icons.js` — Hugeicons free stroke-rounded SVGs (from `@hugeicons/core-free-icons`), inlined; keys keep the old Lucide-style names so `icon('x')`/`data-icon` callers never changed
-- Font: Unbounded variable (latin, latin-ext, vietnamese woff2 in `assets/fonts/`), `@font-face` in `shared/tokens.css` (`--font`, `--tracking: -0.02em` since it's wide). Shadow roots ignore `@font-face`, so `content.js` registers the same files with the `FontFace` API (`LP_FONT_FILES`; fonts are web-accessible)
-- `shared/vendor/motion.js` (Motion UMD, global `Motion`) + `shared/motion-fx.js` — all animation. One MutationObserver per root animates entering elements (`LP_ENTER` selectors), un-`hidden` elements, opened `<dialog>`s, `wrong`/`correct`/`matched` class gains (shake/pop), `.fc-card` flips, plus button press/hover-wiggle and first-paint stagger; auto-attached on extension pages, `content.js` calls `lpMotionAttach(uiRoot)`. New list items just need a class in `LP_ENTER`. Off under `prefers-reduced-motion`
+- Fonts: system stacks only (`--font`, `--font-display` serif, `--mono` in `shared/tokens.css`); nothing bundled
+- `shared/vendor/motion.js` (Motion UMD, global `Motion`) + `shared/motion-fx.js` — all animation. One MutationObserver per root animates entering elements (`LP_ENTER` selectors), un-`hidden` elements, opened `<dialog>`s, `wrong`/`correct`/`matched` class gains (shake/pop), `.fc-card` flips, plus button press/hover-wiggle and first-paint stagger; auto-attached on extension pages. Not a content script: `content.js` `import()`s `motion.js` then `motion-fx.js` (both web-accessible) the first time its UI appears, then calls `globalThis.lpMotionAttach(uiRoot)` — so the very first translate icon on a page isn't animated. New list items just need a class in `LP_ENTER`. Off under `prefers-reduced-motion`
 - `shared/tts.js` — shared text-to-speech (`TTS.speak/stop/isSpeaking`) on `chrome.tts` with `enqueue:false` (needs the `tts` permission). Not `window.speechSynthesis`: Web Speech utterances queue browser-wide behind any stuck utterance and stayed pending forever. Content scripts have no `chrome.tts`, so they relay via `ttsSpeak`/`ttsStop` to the background (which `importScripts` the same file)
 - `shared/fsrs.js` — FSRS scheduler, `importScripts`'d by the service worker; `node shared/fsrs.js` runs its self-check
 

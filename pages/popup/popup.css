@@ -236,7 +236,7 @@ html.lp-panel #openSidePanelBtn { display: none; }
 }
 .pp-issue s { color: var(--text-3); font-family: var(--mono); }
 .pp-issue b { font-weight: var(--fw-bold); }
-.pp-card-actions--gram { gap: 6px; padding: 8px; }
+.pp-card-actions--gram { gap: 6px; padding: 8px; flex-wrap: wrap; }
 
 /* Image Tab */
 .pp-image:not([hidden]) { flex: 1 0 auto; display: flex; flex-direction: column; gap: 10px; }
@@ -317,3 +317,6 @@ html.lp-panel #openSidePanelBtn { display: none; }
 }
 .pp-model:hover { border-color: var(--border); }
 html:not(.lp-panel) .pp-model { display: none; }
+
+.pp-busy { pointer-events: none; }
+.pp-ocr-label { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; }
