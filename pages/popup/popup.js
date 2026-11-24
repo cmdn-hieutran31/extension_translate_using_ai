@@ -212,6 +212,7 @@ $('activeModelName').addEventListener('click', () => openPage('pages/settings/se
 $('openFlashcardsBtn').addEventListener('click', () => openPage('pages/flashcards/flashcards.html'));
 $('openHistoryBtn').addEventListener('click', () => openPage('pages/history/history.html'));
 $('openNotesBtn').addEventListener('click', () => openPage('pages/notes/notes.html'));
+$('openGrammarBtn').addEventListener('click', () => openPage('pages/grammar/grammar.html'));
 
 // ===== Selected text from the active tab =====
 async function getSelectedText() {

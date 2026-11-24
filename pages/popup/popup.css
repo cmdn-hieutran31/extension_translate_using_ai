@@ -320,3 +320,5 @@ html:not(.lp-panel) .pp-model { display: none; }
 
 .pp-busy { pointer-events: none; }
 .pp-ocr-label { display: flex; align-items: center; justify-content: space-between; margin-top: 2px; }
+/* 5 nav buttons don't fit 360px with icons; keep the labels, drop the icons (side panel keeps them). */
+html:not(.lp-panel) .pp-foot-btn > [data-icon] { display: none; }
