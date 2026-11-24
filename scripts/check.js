@@ -53,7 +53,23 @@ if (missing.length) {
   console.log(`✓ CSS: ${used.size} used classes all styled`);
 }
 
-for (const f of ['shared/fsrs.js', 'pages/notes/markdown.js']) {
+// Grammar lesson data (pages/grammar/lessons/*.js push into globalThis.GRAMMAR_LESSONS).
+const lessonDir = path.join(ROOT, 'pages/grammar/lessons');
+if (fs.existsSync(lessonDir)) {
+  require(path.join(ROOT, 'pages/grammar/grade.js'));
+  for (const f of fs.readdirSync(lessonDir).filter((f) => f.endsWith('.js')).sort()) require(path.join(lessonDir, f));
+  const lessons = globalThis.GRAMMAR_LESSONS || [];
+  const errs = globalThis.GrammarGrade.validateLessons(lessons);
+  if (errs.length) {
+    failed = true;
+    console.log(`✗ grammar: ${errs.length} lỗi dữ liệu bài học:`);
+    for (const e of errs) console.log(`    ${e}`);
+  } else {
+    console.log(`✓ grammar: ${lessons.length} bài, ${lessons.reduce((n, l) => n + l.exercises.length, 0)} câu`);
+  }
+}
+
+for (const f of ['shared/fsrs.js', 'pages/notes/markdown.js', 'pages/grammar/grade.js']) {
   try {
     execFileSync(process.execPath, [path.join(ROOT, f)], { stdio: 'pipe' });
     console.log(`✓ ${f} self-check`);
