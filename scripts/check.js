@@ -69,7 +69,7 @@ if (fs.existsSync(lessonDir)) {
   }
 }
 
-for (const f of ['shared/fsrs.js', 'pages/notes/markdown.js', 'pages/grammar/grade.js']) {
+for (const f of ['shared/fsrs.js', 'pages/notes/markdown.js', 'pages/grammar/grade.js', 'pages/grammar/progress.js']) {
   try {
     execFileSync(process.execPath, [path.join(ROOT, f)], { stdio: 'pipe' });
     console.log(`✓ ${f} self-check`);
