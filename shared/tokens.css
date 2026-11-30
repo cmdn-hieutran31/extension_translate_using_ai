@@ -5,7 +5,8 @@
 :root, :host {
   /* Typography Tri-Stack (Optimized for macOS & Web) */
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: -apple-system-ui-serif, "New York", "Charter", "Baskerville", "Instrument Serif", Georgia, serif;
+  /* No Charter / Iowan Old Style: on macOS they lack the ư/ơ horn and draw ủ/ỏ instead. */
+  --font-display: -apple-system-ui-serif, "New York", Georgia, "Times New Roman", serif;
   --tracking: -0.012em;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 
