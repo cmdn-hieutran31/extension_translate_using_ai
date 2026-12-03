@@ -57,7 +57,7 @@
 }
 .fc-face:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); transform: translate(-1px, -1px); }
 .fc-back { transform: rotateY(180deg); border-color: var(--accent); box-shadow: var(--shadow-sm); }
-.fc-back:hover { border-color: var(--accent); box-shadow: var(--shadow-md); }
+.fc-back:hover { transform: rotateY(180deg) translate(1px, -1px); border-color: var(--accent); box-shadow: var(--shadow-md); }
 
 .fc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
 .fc-actions { display: flex; }
